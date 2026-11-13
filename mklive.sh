@@ -100,7 +100,7 @@ usage() {
 	 -I <includedir>    Include directory structure under given path in the ROOTFS
 	 -S "<service> ..." Enable services in the ISO image
 	 -e <shell>         Default shell of the root user (must be absolute path).
-	                    Set the live.shell kernel argument to change the default shell of anon.
+	                    Set the live.shell kernel argument to change the default shell of wig.
 	 -C "<arg> ..."     Add additional kernel command line arguments
 	 -P "<platform> ..."
 	                    Platforms to enable for aarch64 EFI ISO images (available: pinebookpro, x13s)

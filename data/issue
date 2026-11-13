@@ -3,9 +3,9 @@
 Welcome to the WigNix Live system. Two users are available to log in:
 
 	- root:wignix
-	- anon:wignix
+	- wig:wignix
 
-The `anon` user additionally has `sudo(8)` permissions to run any command
+The `wig` user additionally has `sudo(8)` permissions to run any command
 without a password.
 
 To start the installation please type:

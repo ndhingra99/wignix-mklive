@@ -68,7 +68,7 @@ that can change the behavior of the live system:
 
 - `live.autologin` will skip the initial login screen on `tty1`.
 - `live.user` will change the username of the non-root user from the default
-  `anon`. The password remains `voidlinux`.
+  `wig`. The password remains `voidlinux`.
 - `live.shell` sets the default shell for the non-root user in the live environment.
 - `live.accessibility` enables accessibility features like the console screenreader
   `espeakup` in the live environment.
@@ -81,7 +81,7 @@ that can change the behavior of the live system:
 
 - `live.autologin live.user=foo live.shell=/bin/bash` would create the user `foo`
   with the default shell `/bin/bash` on boot, and log them in automatically on `tty1`
-- `live.shell=/bin/bash` would set the default shell for the `anon` user to `/bin/bash`
+- `live.shell=/bin/bash` would set the default shell for the `wig` user to `/bin/bash`
 - `console=ttyS0 vconsole.keymap=cf` would enable `ttyS0` and set the keymap in
   the console to `cf`
 - `locale.LANG=fr_CA.UTF-8` would set the live system's language to `fr_CA.UTF-8`
