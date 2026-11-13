@@ -236,6 +236,9 @@ register_binfmt() {
             fi
             _cpu=mipsel
             ;;
+        x86_64_*)
+            return
+            ;;
         x86_64)
             _cpu=x86_64
             ;;

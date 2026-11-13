@@ -55,8 +55,12 @@ mount_pseudofs() {
 }
 
 umount_pseudofs() {
+	# Inside an unprivileged user namespace the mounts bound in from the host
+	# are locked together and a recursive unmount of their children is refused;
+	# a lazy detach of the top mount takes the whole tree.
 	for f in sys dev proc; do
-		if [ -d "$ROOTFS/$f" ] && ! umount -R -f "$ROOTFS/$f"; then
+		if [ -d "$ROOTFS/$f" ] && ! umount -R -f "$ROOTFS/$f" 2>/dev/null &&
+		   ! umount -l "$ROOTFS/$f"; then
 			info_msg "ERROR: failed to unmount $ROOTFS/$f/"
 			return 1
 		fi
@@ -294,11 +298,14 @@ generate_grub_efi_boot() {
         cat << EOF >> "$GRUB_DIR"/grub_void.cfg
 menuentry "${entrytitle}" --id "${id}" ${hotkey:+--hotkey $hotkey} {
     set gfxpayload="keep"
+    echo "Loading the kernel ..."
     linux (\${voidlive})/boot/${KERNEL_IMG} \\
-        root=live:CDLABEL=VOID_LIVE ro init=/sbin/init \\
+        root=live:CDLABEL=WIGNIX_LIVE ro init=/sbin/init \\
         rd.luks=0 rd.md=0 rd.dm=0 loglevel=4 gpt add_efi_memmap \\
         vconsole.unicode=1 vconsole.keymap=${KEYMAP} locale.LANG=${LOCALE} ${cmdline}
+    echo "Loading the initrd (slow through some firmware USB drivers) ..."
     initrd (\${voidlive})/boot/initrd
+    echo "Starting the kernel ..."
 EOF
         if [ -n "${dtb}" ]; then
             printf '    devicetree (${voidlive})/boot/dtbs/%s\n' "${dtb}" >> "$GRUB_DIR"/grub_void.cfg
@@ -385,30 +392,23 @@ EOF
 
     cp -f "$GRUB_DATADIR"/unicode.pf2 "$GRUB_DIR"/fonts
 
-    modprobe -q loop || :
-
     # Create EFI vfat image.
-    truncate -s 32M "$GRUB_DIR"/efiboot.img >/dev/null 2>&1
-    mkfs.vfat -F12 -S 512 -n "grub_uefi" "$GRUB_DIR/efiboot.img" >/dev/null 2>&1
-
-    GRUB_EFI_TMPDIR="$(mktemp --tmpdir="$BUILDDIR" -dt grub-efi.XXXXX)"
-    LOOP_DEVICE="$(losetup --show --find "${GRUB_DIR}"/efiboot.img)"
-    mount -o rw,flush -t vfat "${LOOP_DEVICE}" "${GRUB_EFI_TMPDIR}" >/dev/null 2>&1
+    mkdir -p "$VOIDTARGETDIR"/tmp
+    truncate -s 32M "$VOIDTARGETDIR"/tmp/efiboot.img >/dev/null 2>&1
+    chroot "$VOIDTARGETDIR" mkfs.vfat -F12 -S 512 -n "grub_uefi" /tmp/efiboot.img >/dev/null 2>&1 \
+        || die "Failed to create the EFI image"
+    chroot "$VOIDTARGETDIR" mmd -i /tmp/efiboot.img ::/EFI ::/EFI/BOOT \
+        || die "Failed to create the EFI image directories"
 
 	build_grub_image() {
 		local GRUB_ARCH="$1" EFI_ARCH="$2"
-		xbps-uchroot "$VOIDTARGETDIR" grub-mkstandalone -- \
+		chroot "$VOIDTARGETDIR" grub-mkstandalone \
 			 --directory="/usr/lib/grub/${GRUB_ARCH}-efi" \
 			 --format="${GRUB_ARCH}-efi" \
 			 --output="/tmp/boot${EFI_ARCH,,}.efi" \
-			 "boot/grub/grub.cfg"
-		if [ $? -ne 0 ]; then
-			umount "$GRUB_EFI_TMPDIR"
-			losetup --detach "${LOOP_DEVICE}"
-			die "Failed to generate EFI loader"
-		fi
-		mkdir -p "${GRUB_EFI_TMPDIR}"/EFI/BOOT
-		cp -f "$VOIDTARGETDIR/tmp/boot${EFI_ARCH,,}.efi" "${GRUB_EFI_TMPDIR}/EFI/BOOT/BOOT${EFI_ARCH^^}.EFI"
+			 "boot/grub/grub.cfg" || die "Failed to generate EFI loader"
+		chroot "$VOIDTARGETDIR" mcopy -i /tmp/efiboot.img "/tmp/boot${EFI_ARCH,,}.efi" \
+			"::/EFI/BOOT/BOOT${EFI_ARCH^^}.EFI" || die "Failed to write EFI loader"
 	}
 
     cp -a "$IMAGEDIR"/boot "$VOIDTARGETDIR"
@@ -427,9 +427,7 @@ EOF
 			build_grub_image arm64 aa64
             ;;
     esac
-    umount "$GRUB_EFI_TMPDIR"
-    losetup --detach "${LOOP_DEVICE}"
-    rm -rf "$GRUB_EFI_TMPDIR"
+    mv "$VOIDTARGETDIR"/tmp/efiboot.img "$GRUB_DIR"/efiboot.img
 }
 
 generate_squashfs() {
@@ -440,19 +438,17 @@ generate_squashfs() {
     mkdir -p "$BUILDDIR/tmp/LiveOS"
     truncate -s "$((ROOTFS_SIZE+ROOTFS_SIZE))M" \
 	    "$BUILDDIR"/tmp/LiveOS/rootfs.img >/dev/null 2>&1
-    mkdir -p "$BUILDDIR/tmp-rootfs"
-    mkfs.ext3 -F -m1 "$BUILDDIR/tmp/LiveOS/rootfs.img" >/dev/null 2>&1
-    mount -o loop "$BUILDDIR/tmp/LiveOS/rootfs.img" "$BUILDDIR/tmp-rootfs"
-    cp -a "$ROOTFS"/* "$BUILDDIR"/tmp-rootfs/
-    umount -f "$BUILDDIR/tmp-rootfs"
+    mkfs.ext3 -F -m1 -d "$ROOTFS" "$BUILDDIR/tmp/LiveOS/rootfs.img" >/dev/null 2>&1 \
+        || die "Failed to populate the rootfs image"
     mkdir -p "$IMAGEDIR/LiveOS"
 
-    "$VOIDHOSTDIR"/usr/bin/mksquashfs "$BUILDDIR/tmp" "$IMAGEDIR/LiveOS/squashfs.img" \
-        -comp "${SQUASHFS_COMPRESSION}" || die "Failed to generate squashfs image"
+    mksquashfs "$BUILDDIR/tmp" "$IMAGEDIR/LiveOS/squashfs.img" \
+        -comp "${SQUASHFS_COMPRESSION}" -b 1M ${SQUASHFS_ARGS} \
+        || die "Failed to generate squashfs image"
     chmod 444 "$IMAGEDIR/LiveOS/squashfs.img"
 
     # Remove rootfs and temporary dirs, we don't need them anymore.
-    rm -rf "$ROOTFS" "$BUILDDIR/tmp-rootfs" "$BUILDDIR/tmp"
+    rm -rf "$ROOTFS" "$BUILDDIR/tmp"
 }
 
 generate_iso_image() {
@@ -460,7 +456,7 @@ generate_iso_image() {
     XORRISO_ARGS=(
         -iso-level 3 -rock -joliet -joliet-long -max-iso9660-filenames -omit-period
         -omit-version-number -relaxed-filenames -allow-lowercase
-        -volid VOID_LIVE
+        -volid WIGNIX_LIVE
     )
 
     if [ "$IMAGE_TYPE" = hybrid ]; then
@@ -496,7 +492,7 @@ generate_iso_image() {
         -output "$OUTPUT_FILE" "$IMAGEDIR"
     )
 
-    "$VOIDHOSTDIR"/usr/bin/xorriso -as mkisofs "${XORRISO_ARGS[@]}" || die "Failed to generate ISO image"
+    xorriso -as mkisofs "${XORRISO_ARGS[@]}" || die "Failed to generate ISO image"
 }
 
 #
@@ -531,15 +527,13 @@ while getopts "a:b:r:H:c:C:T:Kk:l:i:I:S:e:s:o:p:g:v:P:x:Vh" opt; do
 	esac
 done
 shift $((OPTIND - 1))
-XBPS_REPOSITORY="$XBPS_REPOSITORY --repository=https://repo-default.voidlinux.org/current --repository=https://repo-default.voidlinux.org/current/musl --repository=https://repo-default.voidlinux.org/current/aarch64"
 
 # Configure dracut to use overlayfs for the writable overlay.
 BOOT_CMDLINE="$BOOT_CMDLINE rd.overlayfs=1 "
 
-HOST_ARCH=$(xbps-uhelper arch)
-
 # Set defaults
 : ${TARGET_ARCH:=$(xbps-uhelper arch 2>/dev/null || uname -m)}
+HOST_ARCH=$TARGET_ARCH
 : ${XBPS_CACHEDIR:="$(pwd -P)"/xbps-cachedir-${TARGET_ARCH}}
 : ${XBPS_HOST_CACHEDIR:="$(pwd -P)"/xbps-cachedir-${HOST_ARCH}}
 : ${KEYMAP:=us}
@@ -556,7 +550,10 @@ case "$TARGET_ARCH" in
 	x86_64*|i686*)
 		BOOTLOADERS=(syslinux grub)
 		IMAGE_TYPE='hybrid'
-		TARGET_PKGS+=(syslinux grub-i386-efi grub-x86_64-efi memtest86+)
+		# bash gives the directory a /bin/sh, so xbps runs package hooks
+		# inside it instead of on the build host.
+		# zstd compresses the initramfs; it is the only format the fork kernels unpack.
+		TARGET_PKGS+=(bash zstd syslinux grub-i386-efi grub-x86_64-efi memtest86+ dosfstools mtools)
         PLATFORMS=() # arm only
 		;;
 	aarch64*)
@@ -641,6 +638,9 @@ case "$LINUX_VERSION" in
         PACKAGE_LIST+=("$LINUX_VERSION")
         LINUX_VERSION="$(XBPS_ARCH=$TARGET_ARCH $XBPS_QUERY_CMD -r "$ROOTFS" ${XBPS_REPOSITORY:=-R} -x "$LINUX_VERSION" | grep 'linux[0-9._]\+')"
         ;;
+    linux-@(core2|sandy))
+        PACKAGE_LIST+=("$LINUX_VERSION" linux-base)
+        ;;
     linux-asahi)
         IGNORE_PKGS+=(linux)
         PACKAGE_LIST+=(linux-asahi linux-base)
@@ -667,9 +667,6 @@ if [ "$?" -ne "0" ]; then
 fi
 
 : ${OUTPUT_FILE="void-live-${TARGET_ARCH}-${KERNELVERSION}-$(date -u +%Y%m%d).iso"}
-
-print_step "Installing software to generate the image: ${REQUIRED_PKGS[*]} ..."
-install_prereqs "${REQUIRED_PKGS[@]}"
 
 print_step "Installing software to generate the image: ${TARGET_PKGS[*]} ..."
 install_target_pkgs "${TARGET_PKGS[@]}"
@@ -723,8 +720,16 @@ generate_grub_efi_boot
 print_step "Cleaning up rootfs..."
 cleanup_rootfs
 
+if [ -n "$ISO_REPO_SCRIPT" ]; then
+    "$ISO_REPO_SCRIPT" list "$ROOTFS" "$BUILDDIR" || die "Failed to list packages for the disc repository"
+fi
+
 print_step "Generating squashfs image ($SQUASHFS_COMPRESSION) from rootfs..."
 generate_squashfs
+
+if [ -n "$ISO_REPO_SCRIPT" ]; then
+    "$ISO_REPO_SCRIPT" fill "$IMAGEDIR" "$BUILDDIR" || die "Image does not fit the size limit"
+fi
 
 print_step "Generating ISO image..."
 generate_iso_image

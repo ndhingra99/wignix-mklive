@@ -26,7 +26,6 @@
 #-
 
 # Make sure we don't inherit these from env.
-SOURCE_DONE=
 HOSTNAME_DONE=
 KEYBOARD_DONE=
 LOCALE_DONE=
@@ -41,11 +40,12 @@ BOOTLOADER_DONE=
 PARTITIONS_DONE=
 NETWORK_DONE=
 FILESYSTEMS_DONE=
-MIRROR_DONE=
+ENCRYPTION_DONE=
+LUKS_PASS=
 
 TARGETDIR=/mnt/target
 LOG=/dev/tty8
-CONF_FILE=/tmp/.void-installer.conf
+CONF_FILE=/tmp/.wignix-installer.conf
 if [ ! -f $CONF_FILE ]; then
     touch -f $CONF_FILE
 fi
@@ -69,6 +69,9 @@ if [ -e /sys/firmware/efi/systab ]; then
     else
         EFI_TARGET=x86_64-efi
     fi
+    case "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" in
+        Mac*) MAC_SYSTEM=1;;
+    esac
 fi
 
 # dialog colors
@@ -97,7 +100,7 @@ WIDGET_SIZE="10 70"
 DIALOG() {
     rm -f $ANSWER
     dialog --colors --keep-tite --no-shadow --no-mouse \
-        --backtitle "${BOLD}${WHITE}Void Linux installation -- https://www.voidlinux.org (@@MKLIVE_VERSION@@)${RESET}" \
+        --backtitle "${BOLD}${WHITE}WigNix installation (@@MKLIVE_VERSION@@)${RESET}" \
         --cancel-label "Back" --aspect 20 "$@" 2>$ANSWER
     return $?
 }
@@ -105,7 +108,7 @@ DIALOG() {
 INFOBOX() {
     # Note: dialog --infobox and --keep-tite don't work together
     dialog --colors --no-shadow --no-mouse \
-        --backtitle "${BOLD}${WHITE}Void Linux installation -- https://www.voidlinux.org (@@MKLIVE_VERSION@@)${RESET}" \
+        --backtitle "${BOLD}${WHITE}WigNix installation (@@MKLIVE_VERSION@@)${RESET}" \
         --title "${TITLE}" --aspect 20 --infobox "$@"
 }
 
@@ -383,7 +386,6 @@ show_partitions() {
                 part=$(basename $p)
                 fstype=$(lsblk -nfr /dev/$part|awk '{print $2}'|head -1)
                 [ "$fstype" = "iso9660" ] && continue
-                [ "$fstype" = "crypto_LUKS" ] && continue
                 [ "$fstype" = "LVM2_member" ] && continue
                 fssize=$(lsblk -nr /dev/$part|awk '{print $4}'|head -1)
                 echo "/dev/$part"
@@ -408,7 +410,6 @@ show_partitions() {
         part=$(basename $p)
         if cat /proc/mdstat|grep -qw $part; then
             fstype=$(lsblk -nfr /dev/$part|awk '{print $2}')
-            [ "$fstype" = "crypto_LUKS" ] && continue
             [ "$fstype" = "LVM2_member" ] && continue
             fssize=$(lsblk -nr /dev/$part|awk '{print $4}')
             echo "$p"
@@ -418,7 +419,6 @@ show_partitions() {
     # cciss(4) devices
     for part in $(ls /dev/cciss 2>/dev/null|grep -E 'c[0-9]d[0-9]p[0-9]+'); do
         fstype=$(lsblk -nfr /dev/cciss/$part|awk '{print $2}')
-        [ "$fstype" = "crypto_LUKS" ] && continue
         [ "$fstype" = "LVM2_member" ] && continue
         fssize=$(lsblk -nr /dev/cciss/$part|awk '{print $4}')
         echo "/dev/cciss/$part"
@@ -445,14 +445,12 @@ menu_filesystems() {
         dev=$(cat $ANSWER)
         DIALOG --title " Select the filesystem type for $dev " \
             --menu "$MENULABEL" ${MENUSIZE} \
-            "btrfs" "Oracle's Btrfs" \
             "ext2" "Linux ext2 (no journaling)" \
             "ext3" "Linux ext3 (journal)" \
             "ext4" "Linux ext4 (journal)" \
-            "f2fs" "Flash-Friendly Filesystem" \
             "swap" "Linux swap" \
             "vfat" "FAT32" \
-            "xfs" "SGI's XFS"
+            "xfs" "SGI XFS"
         if [ $? -eq 0 ]; then
             fstype=$(cat $ANSWER)
         else
@@ -514,12 +512,14 @@ ${BOLD}NOTE: you don't need this on EFI systems.${RESET}\n\n
 For EFI systems, GPT is mandatory and a FAT32 partition with at least 100MB\n
 must be created with the partition type \`EFI System'. This will be used as\n
 the EFI System Partition. This partition must have the mountpoint \`/boot/efi'.\n\n
+With LUKS, or on a Mac, a separate ext4 partition of at least 512MB is required\n
+for \`/boot'. It stays unencrypted so the firmware and GRUB can reach it.\n\n
 At least 1 partition is required for the rootfs (/). For this partition,\n
 at least 2GB is required, but more is recommended. The rootfs partition\n
 should have the partition type \`Linux Filesystem'. For swap, RAM*2\n
 should be enough and the partition type \`Linux swap' should be used.\n\n
 ${BOLD}WARNING: /usr is not supported as a separate partition.${RESET}\n
-${RESET}\n" 23 80
+${RESET}\n" 26 80
             if [ $? -eq 0 ]; then
                 while true; do
                     clear; $software $device; PARTITIONS_DONE=1
@@ -533,17 +533,25 @@ ${RESET}\n" 23 80
 }
 
 menu_keymap() {
-    local _keymaps="$(find /usr/share/kbd/keymaps/ -type f -iname "*.map.gz" -printf "%f\n" | sed 's|.map.gz||g' | sort)"
-    local _KEYMAPS=
-
-    for f in ${_keymaps}; do
-        _KEYMAPS="${_KEYMAPS} ${f} -"
-    done
+    local _keymap
     while true; do
-        DIALOG --title " Select your keymap " --menu "$MENULABEL" 14 70 14 ${_KEYMAPS}
+        DIALOG --title " Select your keymap " --menu "$MENULABEL" 14 70 6 \
+            "American" "us" \
+            "British" "uk" \
+            "German" "de" \
+            "Japanese" "jp106" \
+            "Chinese" "us" \
+            "Russian" "ru"
         if [ $? -eq 0 ]; then
-            set_option KEYMAP "$(cat $ANSWER)"
-            loadkeys "$(cat $ANSWER)"
+            case "$(cat $ANSWER)" in
+                American|Chinese) _keymap=us ;;
+                British) _keymap=uk ;;
+                German) _keymap=de ;;
+                Japanese) _keymap=jp106 ;;
+                Russian) _keymap=ru ;;
+            esac
+            set_option KEYMAP "$_keymap"
+            loadkeys "$_keymap"
             KEYBOARD_DONE=1
             break
         else
@@ -563,21 +571,15 @@ set_keymap() {
 }
 
 menu_locale() {
-    local _locales="$(grep -E '\.UTF-8' /etc/default/libc-locales|awk '{print $1}'|sed -e 's/^#//')"
-    local LOCALES ISO639 ISO3166
-    local TMPFILE=$(mktemp -t vinstall-XXXXXXXX || exit 1)
-    INFOBOX "Scanning locales ..." 4 60
-    for f in ${_locales}; do
-        eval $(echo $f | awk 'BEGIN { FS="." } \
-            { FS="_"; split($1, a); printf "ISO639=%s ISO3166=%s\n", a[1], a[2] }')
-        echo "$f|$(iso639_language $ISO639) ($(iso3166_country $ISO3166))|" >> $TMPFILE
-    done
-    clear
-    # Sort by ISO-639 language names
-    LOCALES=$(sort -t '|' -k 2 < $TMPFILE | xargs | sed -e's/| /|/g')
-    rm -f $TMPFILE
     while true; do
-        (IFS="|"; DIALOG --title " Select your locale " --menu "$MENULABEL" 18 70 18 ${LOCALES})
+        DIALOG --title " Select your locale " --menu "$MENULABEL" 15 70 7 \
+            "en_US.UTF-8" "USA" \
+            "ja_JP.UTF-8" "Japan" \
+            "zh_CN.UTF-8" "China" \
+            "de_DE.UTF-8" "Germany" \
+            "en_GB.UTF-8" "Britain" \
+            "en_NZ.UTF-8" "New Zealand" \
+            "ru_RU.UTF-8" "Russia"
         if [ $? -eq 0 ]; then
             set_option LOCALE "$(cat $ANSWER)"
             LOCALE_DONE=1
@@ -601,7 +603,7 @@ set_locale() {
 }
 
 menu_timezone() {
-    local areas=(Africa America Antarctica Arctic Asia Atlantic Australia Europe Indian Pacific)
+    local areas=(America Antarctica Arctic Asia Atlantic Australia Europe Indian Pacific)
 
     local area locations location
     while (IFS='|'; DIALOG ${area:+--default-item|"$area"} --title " Select area " --menu "$MENULABEL" 19 51 19 $(printf '%s||' "${areas[@]}")); do
@@ -640,7 +642,7 @@ menu_hostname() {
 
 set_hostname() {
     local hostname="$(get_option HOSTNAME)"
-    echo "${hostname:-void}" > $TARGETDIR/etc/hostname
+    echo "${hostname:-wignix}" > $TARGETDIR/etc/hostname
 }
 
 menu_rootpassword() {
@@ -686,7 +688,7 @@ menu_useraccount() {
 
     while true; do
         _preset=$(get_option USERLOGIN)
-        [ -z "$_preset" ] && _preset="void"
+        [ -z "$_preset" ] && _preset="wignix"
         DIALOG --inputbox "Enter a primary login name:" ${INPUTSIZE} "$_preset"
         if [ $? -eq 0 ]; then
             _userlogin="$(cat $ANSWER)"
@@ -707,7 +709,7 @@ menu_useraccount() {
 
     while true; do
         _preset=$(get_option USERNAME)
-        [ -z "$_preset" ] && _preset="Void User"
+        [ -z "$_preset" ] && _preset="WigNix User"
         DIALOG --inputbox "Enter a display name for login '$(get_option USERLOGIN)' :" \
             ${INPUTSIZE} "$_preset"
         if [ $? -eq 0 ]; then
@@ -747,7 +749,9 @@ menu_useraccount() {
         fi
     done
 
-    _groups="wheel,audio,video,floppy,cdrom,optical,kvm,users,xbuilder"
+    # Preselected: wheel for password sudo and wpa_supplicant control, storage for
+    # mounting drives and shares through udisks2, input/network/plugdev for the desktop.
+    _groups="wheel,audio,video,input,storage,network,plugdev,floppy,cdrom,optical,kvm,users,xbuilder"
     while true; do
         _desc="Select group membership for login '$(get_option USERLOGIN)':"
         for _group in $(cat /etc/group); do
@@ -778,6 +782,61 @@ menu_useraccount() {
             return
         fi
     done
+}
+
+# Seeds the AIDE database for the installed system, keeps a pristine copy in
+# /boot and sets up the daily check whose report lands in the primary user's
+# home (root's when no user account was created).
+init_aide() {
+    local _user _total
+
+    [ -x $TARGETDIR/usr/bin/aide ] || return
+    _user="$(get_option USERLOGIN)"
+    [ -n "$_user" ] || _user=root
+
+    mkdir -p $TARGETDIR/etc/cron.daily
+    cat > $TARGETDIR/etc/cron.daily/aide-report <<EOF
+#!/bin/sh
+# Daily AIDE check; the report is readable only by ${_user}.
+_user=${_user}
+_home=\$(getent passwd "\$_user" | cut -d: -f6)
+[ -d "\$_home" ] || exit 0
+_out="\$_home/aide-report-\$(date +%Y-%m-%d).txt"
+rm -f "\$_out"
+set -C
+aide --check > "\$_out" 2>&1
+chown "\$_user" "\$_out"
+chmod 600 "\$_out"
+EOF
+    chmod 755 $TARGETDIR/etc/cron.daily/aide-report
+
+    INFOBOX "Counting the files AIDE will record ..." 4 70
+    _total=$(find $TARGETDIR/boot $TARGETDIR/etc $TARGETDIR/usr $TARGETDIR/opt \
+        $TARGETDIR/var/log -xdev 2>/dev/null | wc -l)
+    [ "$_total" -gt 0 ] || _total=1
+    echo "Initialising the AIDE database ..." >$LOG
+    # aide shows progress only on a terminal, so script lends it one; the file
+    # count drives the gauge and everything else goes to the log.
+    script -qefc "chroot $TARGETDIR aide --init" /dev/null 2>>$LOG |
+        tr '\r' '\n' |
+        awk -v total="$_total" -v logf="$LOG" '
+            /^\[[0-9]+:[0-9]+\] / {
+                if (/write db>/) { print 99; fflush(); next }
+                if (match($0, /> [0-9]+ file/)) {
+                    p = int(substr($0, RSTART + 2, RLENGTH - 7) * 100 / total)
+                    print (p > 99 ? 99 : p); fflush()
+                }
+                next
+            }
+            NF { print >> logf }' |
+        DIALOG --gauge "Initialising the AIDE integrity database ..." 7 70 0
+    if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+        DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
+AIDE could not build its database! check $LOG for errors." ${MSGBOXSIZE}
+        return
+    fi
+    mv $TARGETDIR/var/lib/aide/aide.db.new $TARGETDIR/var/lib/aide/aide.db
+    cp $TARGETDIR/var/lib/aide/aide.db $TARGETDIR/boot/aide.db.pristine
 }
 
 set_useraccount() {
@@ -822,6 +881,11 @@ set_bootloader() {
     # Check if it's an EFI system via efivars module.
     if [ -n "$EFI_SYSTEM" ]; then
         grub_args="--target=$EFI_TARGET --efi-directory=/boot/efi --bootloader-id=void_grub --recheck"
+        if [ -n "$MAC_SYSTEM" ]; then
+            grub_args="--target=$EFI_TARGET --efi-directory=/boot/efi --removable --no-nvram --recheck"
+        fi
+    else
+        grub_args="--target=i386-pc"
     fi
     echo "Running grub-install $grub_args $dev..." >$LOG
     chroot $TARGETDIR grub-install $grub_args $dev >$LOG 2>&1
@@ -843,10 +907,14 @@ test_network() {
     # Reset the global variable to ensure that network is accessible for this test.
     NETWORK_DONE=
 
-    rm -f otime && \
-        xbps-uhelper fetch https://repo-default.voidlinux.org/current/otime >$LOG 2>&1
-    local status=$?
-    rm -f otime
+    # The disc installs from itself; this only has to prove the link works:
+    # a default route and one small file from the upstream mirror.
+    local status=1
+    if ip route | grep -q '^default' &&
+       xbps-uhelper fetch https://repo-default.voidlinux.org/current/x86_64-repodata >$LOG 2>&1; then
+        status=0
+    fi
+    rm -f x86_64-repodata
 
     if [ "$status" -eq 0 ]; then
         DIALOG --msgbox "Network is working properly!" ${MSGBOXSIZE}
@@ -1029,7 +1097,7 @@ validate_useraccount() {
 
 validate_filesystems() {
     local mnts dev size fstype mntpt mkfs rootfound fmt
-    local usrfound efi_system_partition
+    local usrfound efi_system_partition bootfound bootfstype unformatted
     local bootdev=$(get_option BOOTLOADER)
 
     unset TARGETFS
@@ -1046,9 +1114,21 @@ validate_filesystems() {
             usrfound=1
         elif [ "$fstype" = "vfat" -a "$mntpt" = "/boot/efi" ]; then
             efi_system_partition=1
+        elif [ "$mntpt" = "/boot" ]; then
+            bootfound=1
+            bootfstype=$fstype
         fi
         if [ "$mkfs" -eq 1 ]; then
             fmt="NEW FILESYSTEM: "
+        fi
+        if [ -n "$LUKS_PASS" ]; then
+            case "$mntpt" in
+                /boot|/boot/efi) ;;
+                *)
+                    fmt="ENCRYPTED, ${fmt}"
+                    [ "$mkfs" -eq 1 ] || unformatted="$dev"
+                    ;;
+            esac
         fi
         if [ -z "$TARGETFS" ]; then
             TARGETFS="${fmt}$dev ($size) mounted on $mntpt as ${fstype}\n"
@@ -1069,8 +1149,167 @@ the mount point for the root filesystem (/) has not yet been configured." ${MSGB
 The EFI System Partition has not yet been configured, please create it\n
 as FAT32, mountpoint /boot/efi and at least with 100MB of size." ${MSGBOXSIZE}
         return 1
+    elif [ -n "$LUKS_PASS" -a -n "$unformatted" ]; then
+        DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
+$unformatted would be encrypted, so it must be set to get a new filesystem." ${MSGBOXSIZE}
+        return 1
+    elif [ -n "$LUKS_PASS" -o -n "$MAC_SYSTEM" ] && [ -z "$bootfound" ]; then
+        DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
+Encryption (and Mac installs) need an unencrypted /boot partition: ext4, 512 MB or more, mount point /boot." ${MSGBOXSIZE}
+        return 1
+    elif [ -n "$bootfound" -a -n "$LUKS_PASS" ]; then
+        case "$bootfstype" in
+            ext2|ext3|ext4) ;;
+            *)
+                DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
+/boot must be ext2, ext3 or ext4 when the system is encrypted." ${MSGBOXSIZE}
+                return 1
+                ;;
+        esac
+    fi
+    # GPT on a BIOS system keeps GRUB's core image in a BIOS Boot partition.
+    if [ -z "$EFI_SYSTEM" -a "$bootdev" != "none" ] &&
+        [ "$(blkid -o value -s PTTYPE "$bootdev")" = "gpt" ] &&
+        ! lsblk -nro PARTTYPE "$bootdev" | grep -qi '^21686148-6449-6e6f-744e-656564454649$'; then
+        DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
+$bootdev is GPT on a BIOS system, so it needs a 1MB partition of type BIOS Boot.\n
+Add one under Partition, or use an MBR partition table." ${MSGBOXSIZE}
+        return 1
     fi
     FILESYSTEMS_DONE=1
+}
+
+menu_encryption() {
+    local _first _second
+
+    DIALOG --yesno "Encrypt every file system except /boot on your installation?\n\n
+Each one, swap included, is reformatted as LUKS2 with a new file system inside.\n
+/boot stays unencrypted so GRUB can start the system. It must be a separate\n
+ext2, ext3 or ext4 partition of 512 MB or more.\n
+The passphrase is asked for once at each boot." 12 78
+    if [ $? -ne 0 ]; then
+        LUKS_PASS=
+        return
+    fi
+    while true; do
+        DIALOG --insecure --passwordbox "Enter the disk encryption passphrase (8 characters or more)" ${INPUTSIZE} || { rm -f $ANSWER; return; }
+        _first="$(cat $ANSWER)"
+        DIALOG --insecure --passwordbox "Enter the disk encryption passphrase again" ${INPUTSIZE} || { rm -f $ANSWER; return; }
+        _second="$(cat $ANSWER)"
+        rm -f $ANSWER
+        if [ "${#_first}" -lt 8 ]; then
+            DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} the passphrase is too short." ${MSGBOXSIZE}
+        elif [ "$_first" != "$_second" ]; then
+            DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} the passphrases do not match." ${MSGBOXSIZE}
+        else
+            LUKS_PASS="$_first"
+            ENCRYPTION_DONE=1
+            return
+        fi
+    done
+}
+
+# AES-XTS on CPUs with AES instructions. Without them Adiantum is several times faster.
+luks_cipher_args() {
+    if grep -qw aes /proc/cpuinfo; then
+        echo "--cipher aes-xts-plain64 --key-size 512 --hash sha512"
+    else
+        echo "--cipher xchacha12,aes-adiantum-plain64 --key-size 256 --hash sha512"
+    fi
+}
+
+setup_luks() {
+    local mnts dev fstype mntpt uuid name
+
+    [ -n "$LUKS_PASS" ] || return 0
+    mnts=$(grep -E '^MOUNTPOINT .*' $CONF_FILE)
+    set -- ${mnts}
+    while [ $# -ne 0 ]; do
+        dev=$2; fstype=$3; mntpt="$5"
+        shift 6
+        case "$mntpt" in
+            /boot|/boot/efi) continue;;
+        esac
+        case "$dev" in
+            /dev/mapper/luks-*) continue;;
+        esac
+        INFOBOX "Encrypting $dev for $mntpt ..." 4 60
+        echo "Running cryptsetup luksFormat on $dev..." >$LOG
+        printf '%s' "$LUKS_PASS" | cryptsetup luksFormat --batch-mode --type luks2 \
+            --pbkdf argon2id $(luks_cipher_args) --key-file=- "$dev" >$LOG 2>&1
+        if [ $? -ne 0 ]; then
+            DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
+failed to encrypt ${dev}!\ncheck $LOG for errors." ${MSGBOXSIZE}
+            DIE 1
+        fi
+        uuid=$(cryptsetup luksUUID "$dev")
+        name="luks-$uuid"
+        printf '%s' "$LUKS_PASS" | cryptsetup open --key-file=- "$dev" "$name" >$LOG 2>&1
+        if [ $? -ne 0 ]; then
+            DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
+failed to open ${dev}!\ncheck $LOG for errors." ${MSGBOXSIZE}
+            DIE 1
+        fi
+        sed -i -e "s|^MOUNTPOINT $dev |MOUNTPOINT /dev/mapper/$name |" $CONF_FILE
+        echo "LUKSMAP $name $uuid $mntpt" >>$CONF_FILE
+    done
+}
+
+# The root volume unlocks from the passphrase in the initramfs. The others unlock from
+# key files kept on the encrypted root, so the passphrase is asked for only once.
+configure_luks_target() {
+    local maps name uuid mntpt key root_uuid keymap args= kver
+
+    [ -n "$LUKS_PASS" ] || return 0
+    INFOBOX "Configuring encrypted boot ..." 4 60
+    install -d -m 700 $TARGETDIR/etc/cryptkeys
+    maps=$(grep -E '^LUKSMAP .*' $CONF_FILE)
+    set -- ${maps}
+    while [ $# -ne 0 ]; do
+        name=$2; uuid=$3; mntpt="$4"
+        shift 4
+        if [ "$mntpt" = "/" ]; then
+            root_uuid=$uuid
+            continue
+        fi
+        key=/etc/cryptkeys/$name.key
+        dd if=/dev/urandom of=$TARGETDIR$key bs=512 count=8 >$LOG 2>&1
+        chmod 400 $TARGETDIR$key
+        printf '%s' "$LUKS_PASS" | cryptsetup luksAddKey --key-file=- \
+            "/dev/disk/by-uuid/$uuid" $TARGETDIR$key >$LOG 2>&1
+        if [ $? -ne 0 ]; then
+            DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
+failed to add a key file to ${name}!\ncheck $LOG for errors." ${MSGBOXSIZE}
+            DIE 1
+        fi
+        echo "$name UUID=$uuid $key luks" >>$TARGETDIR/etc/crypttab
+    done
+
+    mkdir -p $TARGETDIR/etc/dracut.conf.d
+    echo 'add_dracutmodules+=" crypt i18n "' >$TARGETDIR/etc/dracut.conf.d/10-luks.conf
+
+    args="rd.luks.uuid=$root_uuid"
+    keymap="$(get_option KEYMAP)"
+    [ -n "$keymap" ] && args="$args rd.vconsole.keymap=$keymap"
+    sed -i -e "s|^GRUB_CMDLINE_LINUX_DEFAULT=\"|&$args |" $TARGETDIR/etc/default/grub
+    if ! grep -q "rd.luks.uuid=$root_uuid" $TARGETDIR/etc/default/grub; then
+        echo "GRUB_CMDLINE_LINUX_DEFAULT=\"$args\"" >>$TARGETDIR/etc/default/grub
+    fi
+
+    for kver in $(ls $TARGETDIR/usr/lib/modules); do
+        # Out-of-tree module packages may leave a directory for a kernel that
+        # is not installed; only kernels with an image get an initramfs.
+        [ -f $TARGETDIR/boot/vmlinuz-$kver ] || continue
+        echo "Rebuilding initramfs for $kver ..." >$LOG
+        chroot $TARGETDIR dracut --force --no-hostonly --add-drivers "ahci" \
+            "/boot/initramfs-$kver.img" "$kver" >>$LOG 2>&1
+        if [ $? -ne 0 ]; then
+            DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
+failed to build the initramfs for ${kver}!\ncheck $LOG for errors." ${MSGBOXSIZE}
+            DIE 1
+        fi
+    done
+    LUKS_PASS=
 }
 
 create_filesystems() {
@@ -1078,6 +1317,8 @@ create_filesystems() {
 
     # truncate to avoid doubling up
     : >"$TARGET_FSTAB"
+
+    setup_luks
 
     mnts=$(grep -E '^MOUNTPOINT .*' $CONF_FILE | sort -k 5)
     set -- ${mnts}
@@ -1089,6 +1330,7 @@ create_filesystems() {
         if [ "$fstype" = "swap" ]; then
             swapoff $dev >/dev/null 2>&1
             if [ "$mkfs" -eq 1 ]; then
+                wipefs -a -q $dev >$LOG 2>&1
                 mkswap $dev >$LOG 2>&1
                 if [ $? -ne 0 ]; then
                     DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} \
@@ -1120,6 +1362,9 @@ failed to activate swap on $dev!\ncheck $LOG for errors." ${MSGBOXSIZE}
             esac
             TITLE="Check $LOG for details ..."
             INFOBOX "Creating filesystem $fstype on $dev for $mntpt ..." 8 60
+            # Old signatures (a LUKS header from an earlier install) would
+            # otherwise survive next to the new filesystem.
+            wipefs -a -q $dev >$LOG 2>&1
             echo "Running $MKFS $dev..." >$LOG
             $MKFS $dev >$LOG 2>&1; rv=$?
             if [ $rv -ne 0 ]; then
@@ -1170,7 +1415,13 @@ failed to mount $dev on $mntpt! check $LOG for errors." ${MSGBOXSIZE}
         else
             fspassno=2
         fi
-        echo "UUID=$uuid $mntpt $fstype defaults 0 $fspassno" >>$TARGET_FSTAB
+        # A separate /home carries the user-data restrictions directly.
+        if [ "$mntpt" = "/home" ]; then
+            fsopts="defaults,nosuid,nodev"
+        else
+            fsopts="defaults"
+        fi
+        echo "UUID=$uuid $mntpt $fstype $fsopts 0 $fspassno" >>$TARGET_FSTAB
     done
 }
 
@@ -1231,47 +1482,142 @@ copy_rootfs() {
     unset copy_total copy_count copy_percent
 }
 
-install_packages() {
-    local _grub= _syspkg=
-
-    if [ "$(get_option BOOTLOADER)" != none ]; then
-        if [ -n "$EFI_SYSTEM" ]; then
-            if [ $EFI_FW_BITS -eq 32 ]; then
-                _grub="grub-i386-efi"
-            else
-                _grub="grub-x86_64-efi"
-            fi
-        else
-            _grub="grub"
-        fi
-    fi
-
-    _syspkg="base-system"
-
-    mkdir -p $TARGETDIR/var/db/xbps/keys $TARGETDIR/usr/share
-    cp -a /usr/share/xbps.d $TARGETDIR/usr/share/
-    cp /var/db/xbps/keys/*.plist $TARGETDIR/var/db/xbps/keys
-    if [ -n "$MIRROR_DONE" ]; then
-        mkdir -p $TARGETDIR/etc
-        cp -a /etc/xbps.d $TARGETDIR/etc
-    fi
-    mkdir -p $TARGETDIR/boot/grub
-
-    _arch=$(xbps-uhelper arch)
-
-    stdbuf -oL env XBPS_ARCH=${_arch} \
-        xbps-install  -r $TARGETDIR -SyU ${_syspkg} ${_grub} 2>&1 | \
-        DIALOG --title "Installing base system packages..." \
+# The live image already holds the whole package set; the disc repository
+# carries what was kept out of it. Install all of that too, except the
+# per-machine packages, which install_machine_package picks by hardware.
+install_disc_repo() {
+    local _repo=/run/initramfs/live/repo _f= _pkgs=
+    [ -d $_repo ] || return 0
+    for _f in $_repo/*.xbps; do
+        _f=${_f##*/}
+        _f=${_f%.*.xbps}
+        case "$_f" in *-modifications-*) continue ;; esac
+        _pkgs="$_pkgs $(xbps-uhelper getpkgname "$_f")"
+    done
+    [ -n "$_pkgs" ] || return 0
+    echo "Installing the disc repository: $_pkgs" >$LOG
+    stdbuf -oL xbps-install -r $TARGETDIR --repository=$_repo -y $_pkgs 2>&1 | \
+        DIALOG --title "Installing the remaining packages from the disc..." \
         --programbox 24 80
-    if [ $? -ne 0 ]; then
-        DIE 1
+    if [ ${PIPESTATUS[0]} -ne 0 ]; then
+        DIALOG --msgbox "${BOLD}${RED}WARNING:${RESET} not every package on the disc \
+could be installed. Check $LOG." ${MSGBOXSIZE}
     fi
-    xbps-reconfigure -r $TARGETDIR -f base-files >/dev/null 2>&1
-    stdbuf -oL chroot $TARGETDIR xbps-reconfigure -a 2>&1 | \
-        DIALOG --title "Configuring base system packages..." --programbox 24 80
-    if [ $? -ne 0 ]; then
-        DIE 1
+}
+
+install_machine_package() {
+    local _pkg= _repo=
+    case "$(cat /sys/class/dmi/id/product_version /sys/class/dmi/id/product_name 2>/dev/null)" in
+        *"ThinkPad T60"*) _pkg=t60-modifications ;;
+        *"ThinkPad W520"*) _pkg=w520-modifications ;;
+        *"MacPro6,1"*) _pkg=macpro2013-modifications ;;
+    esac
+    # Mac Pro 6,1 without a usable DMI string: Apple SMC present and a Xeon E5 v2.
+    if [ -z "$_pkg" ] && [ -d /sys/devices/platform/applesmc.768 ] &&
+       grep -qE 'Xeon.*E5-[0-9]{4} v2' /proc/cpuinfo; then
+        _pkg=macpro2013-modifications
     fi
+    # Kernel lockdown (integrity) everywhere but the Mac Pro, whose boot-time
+    # BD_PROCHOT fix needs MSR writes.
+    if [ "$_pkg" != macpro2013-modifications ] && [ -f $TARGETDIR/etc/default/grub ]; then
+        sed -i -e 's|^GRUB_CMDLINE_LINUX_DEFAULT="|&lockdown=integrity |' $TARGETDIR/etc/default/grub
+    fi
+    [ -n "$_pkg" ] || return 0
+    if [ -d /run/initramfs/live/repo ]; then
+        _repo="--repository=/run/initramfs/live/repo"
+    fi
+    INFOBOX "Installing $_pkg ..." 4 60
+    echo "Installing $_pkg ..." >$LOG
+    if ! xbps-install -r $TARGETDIR $_repo -y "$_pkg" >>$LOG 2>&1; then
+        DIALOG --msgbox "${BOLD}${RED}WARNING:${RESET} could not install $_pkg.\n
+Check $LOG, and install it after the first boot." ${MSGBOXSIZE}
+    fi
+}
+
+install_b43_firmware() {
+    local _dev= _found=
+    command -v b43-firmware-install >/dev/null || return 0
+    for _dev in /sys/bus/pci/devices/*; do
+        if grep -q 0x14e4 "$_dev/vendor" 2>/dev/null && grep -q '^0x0280' "$_dev/class" 2>/dev/null; then
+            _found=1
+        fi
+    done
+    [ -n "$_found" ] || return 0
+    INFOBOX "Downloading the Broadcom Wi-Fi firmware ..." 4 60
+    if ! b43-firmware-install -r $TARGETDIR >>$LOG 2>&1; then
+        DIALOG --msgbox "${BOLD}${RED}WARNING:${RESET} could not download the Broadcom Wi-Fi firmware.\n
+Connect to Ethernet and run b43-firmware-install after the first boot." ${MSGBOXSIZE}
+    fi
+}
+
+# Mac Pro 6,1: DMI string, or (when DMI is useless) Apple SMC plus a Xeon E5 v2.
+is_macpro2013() {
+    case "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" in
+        *MacPro6,1*) return 0 ;;
+    esac
+    [ -d /sys/devices/platform/applesmc.768 ] &&
+        grep -qE 'Xeon.*E5-[0-9]{4} v2' /proc/cpuinfo
+}
+
+# Five-minute memtest_vulkan run per FirePro, one GPU at a time, with the die
+# temperature watched; 90 C stops the run and means the thermal paste is due.
+# memtest_vulkan labels discrete GPUs 1..N ordered by descending PCI bus, so the
+# label for each sysfs device follows from the same ordering.
+menu_gputest() {
+    local _dev _devs _label=1 _hwmon _temp _max _start _elapsed _pid _status _report=
+    local _log=/tmp/gputest.log _limit=330
+    if ! command -v memtest_vulkan >/dev/null; then
+        DIALOG --msgbox "memtest_vulkan is not on this disc." ${MSGBOXSIZE}
+        return
+    fi
+    _devs=$(for _dev in /sys/bus/pci/devices/*; do
+        grep -q '^0x1002$' $_dev/vendor 2>/dev/null && grep -q '^0x03' $_dev/class 2>/dev/null &&
+            echo "${_dev##*/}"
+    done | sort -t: -k2,2r)
+    if [ -z "$_devs" ]; then
+        DIALOG --msgbox "No AMD GPU is bound to amdgpu on this machine." ${MSGBOXSIZE}
+        return
+    fi
+    DIALOG --yesno "${BOLD}Mac Pro GPU memory test${RESET}\n\n
+Each GPU is tested for five minutes with memtest_vulkan, one at a time, while its \
+temperature is watched. A GPU that reaches 90 C stops its test.\n\n
+${BOLD}Start the test?${RESET}" 12 70 || return
+    for _dev in $_devs; do
+        _hwmon=$(ls -d /sys/bus/pci/devices/$_dev/hwmon/hwmon* 2>/dev/null | head -1)
+        _status=pass
+        _max=0
+        : > $_log
+        timeout -s INT $_limit memtest_vulkan $_label >$_log 2>&1 &
+        _pid=$!
+        _start=$(date +%s)
+        while kill -0 $_pid 2>/dev/null; do
+            sleep 2
+            _elapsed=$(( $(date +%s) - _start ))
+            _temp=$(cat $_hwmon/temp1_input 2>/dev/null || echo 0)
+            _temp=$(( _temp / 1000 ))
+            [ $_temp -gt $_max ] && _max=$_temp
+            if [ $_temp -ge 90 ]; then
+                kill -INT $_pid 2>/dev/null
+                _status=hot
+                break
+            fi
+            DIALOG --infobox "Testing GPU $_label ($_dev): ${_elapsed}s of 300s, ${_temp} C (max ${_max} C)" 5 70
+        done
+        wait $_pid 2>/dev/null
+        if [ $_status = pass ]; then
+            grep -q 'Error found' $_log && _status=fail
+            grep -q 'Runtime error' $_log && _status=abort
+        fi
+        case $_status in
+            pass) _report+="GPU $_label ($_dev): no errors in five minutes, max ${_max} C\n" ;;
+            fail) _report+="GPU $_label ($_dev): MEMORY ERRORS FOUND, this GPU is bad (max ${_max} C)\n" ;;
+            abort) _report+="GPU $_label ($_dev): the driver lost the device mid-test, treat this GPU as bad\n" ;;
+            hot) _report+="GPU $_label ($_dev): reached 90 C after ${_elapsed}s, test stopped. \
+Service the thermal paste on this GPU before relying on it.\n" ;;
+        esac
+        _label=$((_label + 1))
+    done
+    DIALOG --msgbox "${BOLD}GPU test results${RESET}\n\n${_report}\nFull output: $_log" 16 76
 }
 
 menu_services() {
@@ -1365,58 +1711,63 @@ Root partition not empty! Aborting..." ${MSGBOXSIZE}
         DIE 1
     fi
 
-    SOURCE_DONE="$(get_option SOURCE)"
-    # If source not set use defaults.
-    if [ "$(get_option SOURCE)" = "local" -o -z "$SOURCE_DONE" ]; then
-        copy_rootfs
-        . /etc/default/live.conf
-        rm -f $TARGETDIR/etc/motd
-        rm -f $TARGETDIR/etc/issue
-        rm -f $TARGETDIR/usr/sbin/void-installer
-        # Remove modified sddm.conf to let sddm use the defaults.
-        rm -f $TARGETDIR/etc/sddm.conf
-        # Remove live user.
-        echo "Removing $USERNAME live user from targetdir ..." >$LOG
-        chroot $TARGETDIR userdel -r $USERNAME >$LOG 2>&1
-        rm -f $TARGETDIR/etc/sudoers.d/99-void-live
-        sed -i "s,GETTY_ARGS=\"--noclear -a $USERNAME\",GETTY_ARGS=\"--noclear\",g" $TARGETDIR/etc/sv/agetty-tty1/conf
-        TITLE="Check $LOG for details ..."
-        INFOBOX "Rebuilding initramfs for target ..." 4 60
-        echo "Rebuilding initramfs for target ..." >$LOG
-        # mount required fs
-        mount_filesystems
-        chroot $TARGETDIR dracut --no-hostonly --add-drivers "ahci" --force >>$LOG 2>&1
-        INFOBOX "Removing temporary packages from target ..." 4 60
-        echo "Removing temporary packages from target ..." >$LOG
-        TO_REMOVE="dialog xtools-minimal xmirror"
-        # only remove espeakup and brltty if it wasn't enabled in the live environment
-        if ! [ -e "/var/service/espeakup" ]; then
-            TO_REMOVE+=" espeakup"
-        fi
-        if ! [ -e "/var/service/brltty" ]; then
-            TO_REMOVE+=" brltty"
-        fi
-        if [ "$(get_option BOOTLOADER)" = none ]; then
-            TO_REMOVE+=" grub-x86_64-efi grub-i386-efi grub"
-        fi
-        # uninstall separately to minimise errors
-        for pkg in $TO_REMOVE; do
-            xbps-remove -r $TARGETDIR -Ry "$pkg" >>$LOG 2>&1
-        done
-        rmdir $TARGETDIR/mnt/target
-    else
-        # mount required fs
-        mount_filesystems
-        # network install, use packages.
-        install_packages
+    # The disc is the only source: copy the live image, then add the disc repository.
+    copy_rootfs
+    . /etc/default/live.conf
+    rm -f $TARGETDIR/etc/motd
+    rm -f $TARGETDIR/etc/issue
+    # Remove modified sddm.conf to let sddm use the defaults.
+    rm -f $TARGETDIR/etc/sddm.conf
+    # Remove live user.
+    echo "Removing $USERNAME live user from targetdir ..." >$LOG
+    chroot $TARGETDIR userdel -r $USERNAME >$LOG 2>&1
+    rm -f $TARGETDIR/etc/sudoers.d/99-void-live
+    sed -i "s,GETTY_ARGS=\"--noclear -a $USERNAME\",GETTY_ARGS=\"--noclear\",g" $TARGETDIR/etc/sv/agetty-tty1/conf
+    # The live disc starts X from this hook for the live user, with a session
+    # file that opens the installer; the installed system logs in through slim.
+    rm -f $TARGETDIR/etc/profile.d/zz-live-x.sh $TARGETDIR/etc/X11/xinit/xinitrc.live
+    TITLE="Check $LOG for details ..."
+    INFOBOX "Rebuilding initramfs for target ..." 4 60
+    echo "Rebuilding initramfs for target ..." >$LOG
+    # mount required fs
+    mount_filesystems
+    chroot $TARGETDIR dracut --no-hostonly --add-drivers "ahci" --force >>$LOG 2>&1
+    INFOBOX "Removing temporary packages from target ..." 4 60
+    echo "Removing temporary packages from target ..." >$LOG
+    TO_REMOVE="wignix-installer dialog"
+    # only remove espeakup and brltty if it wasn't enabled in the live environment
+    if ! [ -e "/var/service/espeakup" ]; then
+        TO_REMOVE+=" espeakup"
     fi
+    if ! [ -e "/var/service/brltty" ]; then
+        TO_REMOVE+=" brltty"
+    fi
+    if [ "$(get_option BOOTLOADER)" = none ]; then
+        TO_REMOVE+=" grub-x86_64-efi grub-i386-efi grub"
+    fi
+    # uninstall separately to minimise errors
+    for pkg in $TO_REMOVE; do
+        xbps-remove -r $TARGETDIR -Ry "$pkg" >>$LOG 2>&1
+    done
+    rmdir $TARGETDIR/mnt/target
+    install_disc_repo
 
     INFOBOX "Applying installer settings..." 4 60
 
     # copy target fstab.
     install -Dm644 $TARGET_FSTAB $TARGETDIR/etc/fstab
     # Mount /tmp as tmpfs.
-    echo "tmpfs /tmp tmpfs defaults,nosuid,nodev 0 0" >> $TARGETDIR/etc/fstab
+    echo "tmpfs /tmp tmpfs defaults,noexec,nosuid,nodev 0 0" >> $TARGETDIR/etc/fstab
+    # /var/tmp stays on its filesystem; a bind mount onto itself applies the
+    # same restrictions. /home gets nosuid,nodev the same way unless it is a
+    # separate filesystem, whose fstab entry already carries them.
+    echo "/var/tmp /var/tmp none bind,noexec,nosuid,nodev 0 0" >> $TARGETDIR/etc/fstab
+    if ! awk '$1 == "MOUNTPOINT" && $5 == "/home" { f = 1 } END { exit !f }' $CONF_FILE; then
+        echo "/home /home none bind,nosuid,nodev 0 0" >> $TARGETDIR/etc/fstab
+    fi
+    # runit mounts /dev/shm before fstab is read, so the restrictions go on at
+    # the end of stage 1 through rc.local.
+    echo "mount -o remount,noexec,nosuid,nodev /dev/shm" >> $TARGETDIR/etc/rc.local
 
 
     # set up keymap, locale, timezone, hostname, root passwd and user account.
@@ -1426,6 +1777,8 @@ Root partition not empty! Aborting..." ${MSGBOXSIZE}
     set_hostname
     set_rootpassword
     set_useraccount
+    install_machine_package
+    install_b43_firmware
 
     # Copy /etc/skel files for root.
     cp $TARGETDIR/etc/skel/.[bix]* $TARGETDIR/root
@@ -1448,7 +1801,7 @@ Root partition not empty! Aborting..." ${MSGBOXSIZE}
         elif [ -n "$_dev" -a "$_type" = "static" ]; then
             # static IP through dhcpcd.
             mv $TARGETDIR/etc/dhcpcd.conf $TARGETDIR/etc/dhcpcd.conf.orig
-            echo "# Static IP configuration set by the void-installer for $_dev." \
+            echo "# Static IP configuration set by the wignix-installer for $_dev." \
                 >$TARGETDIR/etc/dhcpcd.conf
             echo "interface $_dev" >>$TARGETDIR/etc/dhcpcd.conf
             echo "static ip_address=$_ip" >>$TARGETDIR/etc/dhcpcd.conf
@@ -1456,6 +1809,23 @@ Root partition not empty! Aborting..." ${MSGBOXSIZE}
             echo "static domain_name_servers=$_dns1 $_dns2" >>$TARGETDIR/etc/dhcpcd.conf
             enable_service dhcpcd
         fi
+    fi
+
+    # zram swap is on by default on this fork; the services menu can still turn it off.
+    if [ -d $TARGETDIR/etc/sv/zramen ]; then
+        enable_service zramen
+    fi
+    # tlp power management runs only on laptops: a battery is fitted.
+    if [ -d $TARGETDIR/etc/sv/tlp ] && grep -qs '^POWER_SUPPLY_PRESENT=1' /sys/class/power_supply/BAT[01]/uevent; then
+        enable_service tlp
+    fi
+    # Graphical login on the installed system; the live disc runs the console installer.
+    if [ -d $TARGETDIR/etc/sv/slim ]; then
+        enable_service slim
+    fi
+    # cron runs the daily AIDE report written by init_aide.
+    if [ -d $TARGETDIR/etc/sv/cronie ]; then
+        enable_service cronie
     fi
 
     if [ -d $TARGETDIR/etc/sudoers.d ]; then
@@ -1481,11 +1851,16 @@ Root partition not empty! Aborting..." ${MSGBOXSIZE}
             -e 's|#\(GRUB_TERMINAL_OUTPUT\).*|\1=console|'
     fi
 
+    configure_luks_target
+
     # install bootloader.
     set_bootloader
 
     # menu for enabling services
     menu_services
+
+    # Last step: the integrity database must describe the finished system.
+    init_aide
 
     sync && sync && sync
 
@@ -1493,7 +1868,7 @@ Root partition not empty! Aborting..." ${MSGBOXSIZE}
     umount_filesystems
 
     # installed successfully.
-    DIALOG --yesno "${BOLD}Void Linux has been installed successfully!${RESET}\n
+    DIALOG --yesno "${BOLD}WigNix has been installed successfully!${RESET}\n
 Do you want to reboot the system?" ${YESNOSIZE}
     if [ $? -eq 0 ]; then
         shutdown -r now
@@ -1502,47 +1877,24 @@ Do you want to reboot the system?" ${YESNOSIZE}
     fi
 }
 
-menu_source() {
-    local src=
-
-    DIALOG --title " Select installation source " \
-        --menu "$MENULABEL" 8 70 0 \
-        "Local" "Packages from ISO image" \
-        "Network" "Base system only, downloaded from official repository"
-    case "$(cat $ANSWER)" in
-        "Local") src="local";;
-        "Network") src="net";
-            if [ -z "$NETWORK_DONE" ]; then
-                if test_network; then
-                    menu_network
-                fi
-            fi;;
-        *) return 1;;
-    esac
-    SOURCE_DONE=1
-    set_option SOURCE $src
-}
-
-menu_mirror() {
-    xmirror 2>$LOG && MIRROR_DONE=1
-}
-
 menu() {
     local AFTER_HOSTNAME
+    local -a _gpu=()
     if [ -z "$DEFITEM" ]; then
         DEFITEM="Keyboard"
+    fi
+    if is_macpro2013; then
+        _gpu=("GPUTest" "Test the Mac Pro GPUs (5 min each)")
     fi
 
     if xbps-uhelper arch | grep -qe '-musl$'; then
         AFTER_HOSTNAME="Timezone"
         DIALOG --default-item $DEFITEM \
             --extra-button --extra-label "Settings" \
-            --title " Void Linux installation menu " \
+            --title " WigNix installation menu " \
             --menu "$MENULABEL" 10 70 0 \
             "Keyboard" "Set system keyboard" \
             "Network" "Set up the network" \
-            "Source" "Set source installation" \
-            "Mirror" "Select XBPS mirror" \
             "Hostname" "Set system hostname" \
             "Timezone" "Set system time zone" \
             "RootPassword" "Set system root password" \
@@ -1550,18 +1902,18 @@ menu() {
             "BootLoader" "Set disk to install bootloader" \
             "Partition" "Partition disk(s)" \
             "Filesystems" "Configure filesystems and mount points" \
+            "Encryption" "Encrypt every file system except /boot" \
+            "${_gpu[@]}" \
             "Install" "Start installation with saved settings" \
             "Exit" "Exit installation"
     else
         AFTER_HOSTNAME="Locale"
         DIALOG --default-item $DEFITEM \
             --extra-button --extra-label "Settings" \
-            --title " Void Linux installation menu " \
+            --title " WigNix installation menu " \
             --menu "$MENULABEL" 10 70 0 \
             "Keyboard" "Set system keyboard" \
             "Network" "Set up the network" \
-            "Source" "Set source installation" \
-            "Mirror" "Select XBPS mirror" \
             "Hostname" "Set system hostname" \
             "Locale" "Set system locale" \
             "Timezone" "Set system time zone" \
@@ -1570,6 +1922,8 @@ menu() {
             "BootLoader" "Set disk to install bootloader" \
             "Partition" "Partition disk(s)" \
             "Filesystems" "Configure filesystems and mount points" \
+            "Encryption" "Encrypt every file system except /boot" \
+            "${_gpu[@]}" \
             "Install" "Start installation with saved settings" \
             "Exit" "Exit installation"
     fi
@@ -1586,9 +1940,7 @@ menu() {
 
     case $(cat $ANSWER) in
         "Keyboard") menu_keymap && [ -n "$KEYBOARD_DONE" ] && DEFITEM="Network";;
-        "Network") menu_network && [ -n "$NETWORK_DONE" ] && DEFITEM="Source";;
-        "Source") menu_source && [ -n "$SOURCE_DONE" ] && DEFITEM="Mirror";;
-        "Mirror") menu_mirror && [ -n "$MIRROR_DONE" ] && DEFITEM="Hostname";;
+        "Network") menu_network && [ -n "$NETWORK_DONE" ] && DEFITEM="Hostname";;
         "Hostname") menu_hostname && [ -n "$HOSTNAME_DONE" ] && DEFITEM="$AFTER_HOSTNAME";;
         "Locale") menu_locale && [ -n "$LOCALE_DONE" ] && DEFITEM="Timezone";;
         "Timezone") menu_timezone && [ -n "$TIMEZONE_DONE" ] && DEFITEM="RootPassword";;
@@ -1597,7 +1949,9 @@ menu() {
                && DEFITEM="BootLoader";;
         "BootLoader") menu_bootloader && [ -n "$BOOTLOADER_DONE" ] && DEFITEM="Partition";;
         "Partition") menu_partitions && [ -n "$PARTITIONS_DONE" ] && DEFITEM="Filesystems";;
-        "Filesystems") menu_filesystems && [ -n "$FILESYSTEMS_DONE" ] && DEFITEM="Install";;
+        "Filesystems") menu_filesystems && [ -n "$FILESYSTEMS_DONE" ] && DEFITEM="Encryption";;
+        "Encryption") menu_encryption && DEFITEM="Install";;
+        "GPUTest") menu_gputest;;
         "Install") menu_install;;
         "Exit") DIE;;
         *) DIALOG --yesno "Abort Installation?" ${YESNOSIZE} && DIE
@@ -1610,20 +1964,19 @@ if ! command -v dialog >/dev/null; then
 fi
 
 if [ "$(id -u)" != "0" ]; then
-   echo "void-installer must run as root" 1>&2
+   echo "wignix-installer must run as root" 1>&2
    exit 1
 fi
 
 #
 # main()
 #
-DIALOG --title "${BOLD}${RED} Enter the void ... ${RESET}" --msgbox "\n
-Welcome to the Void Linux installation. A simple and minimal \
-Linux distribution made from scratch and built from the source package tree \
-available for XBPS, a new alternative binary package system.\n\n
-The installation should be pretty straightforward. If you are in trouble \
-please join us at ${BOLD}#voidlinux${RESET} on ${BOLD}irc.libera.chat${RESET}.\n\n
-${BOLD}https://www.voidlinux.org${RESET}\n\n" 16 80
+DIALOG --title "${BOLD}${RED} Welcome to WigNix ${RESET}" --msgbox "\n
+Welcome to the WigNix installation. A simple and minimal \
+Linux distribution built for older machines, with the Window Maker desktop \
+and hardware acceleration in the browser.\n\n
+The installation should be pretty straightforward: work through the menu \
+from top to bottom, then choose Install.\n\n" 14 80
 
 while true; do
     menu
