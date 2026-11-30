@@ -1,0 +1,37 @@
+#!/bin/bash
+# Cross-builds every package in pkglist.txt for i586 from the wignix-packages
+# checkout next to this one. Packages that already have a binary package are
+# skipped (XBPS_PRESERVE_PKGS in etc/conf). One line per package goes to
+# logs/closure-summary.txt, the full output to logs/pkgs/<name>.log.
+#
+# glibc is built on its own first and the build root is recreated after it:
+# building glibc installs and then removes kernel headers in the cross
+# sysroot, which breaks every package built after it in the same root.
+set -u
+W=$(cd "$(dirname "$0")" && pwd)
+S=${PACKAGES:-$W/../wignix-packages}
+REPO=$S/hostdir/binpkgs/i586
+mkdir -p "$W/logs/pkgs"
+sum=$W/logs/closure-summary.txt
+: > "$sum"
+
+cd "$S" || exit 1
+if ! compgen -G "$REPO/glibc-[0-9]*.i586.xbps" >/dev/null; then
+	./xbps-src -a i586 pkg glibc > "$W/logs/pkgs/glibc.log" 2>&1 ||
+		{ echo "FAIL  glibc" | tee -a "$sum"; exit 1; }
+	./xbps-src zap >> "$W/logs/pkgs/glibc.log" 2>&1
+	./xbps-src binary-bootstrap >> "$W/logs/pkgs/glibc.log" 2>&1 || exit 1
+fi
+
+pass=0 fail=0
+for p in $(grep -vE '^\s*(#|$)' "$W/pkglist.txt"); do
+	start=$SECONDS
+	if ./xbps-src -a i586 pkg "$p" > "$W/logs/pkgs/$p.log" 2>&1; then
+		echo "PASS  $p  ($((SECONDS - start))s)" >> "$sum"; pass=$((pass + 1))
+	else
+		echo "FAIL  $p  ($((SECONDS - start))s)  $(grep -m1 -E '=> ERROR|error:' "$W/logs/pkgs/$p.log" | cut -c1-120)" >> "$sum"
+		fail=$((fail + 1))
+	fi
+done
+echo "=== DONE. $pass passed, $fail failed ===" >> "$sum"
+[ "$fail" = 0 ]

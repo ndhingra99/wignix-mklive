@@ -1,0 +1,100 @@
+# Packages in the WigNix i586 image (ThinkPad 770).
+# One name per line; mkimg.sh installs exactly this list and its dependencies.
+
+# base
+base-system
+linux-i586
+dracut
+grub
+zramen
+chrony
+dbus
+wignix-growroot
+tp770-modifications
+
+# X and the desktop
+xorg
+xinit
+xf86-video-trident
+xf86-video-vesa
+xf86-video-fbdev
+xf86-input-libinput
+dwm
+st
+slstatus
+dmenu
+terminus-font
+noto-fonts-emoji
+dejavu-fonts-ttf
+font-misc-misc
+font-util
+feh
+scrot
+tigervnc
+
+# rebuilding the desktop on the machine
+base-devel
+libX11-devel
+libXft-devel
+libXinerama-devel
+fontconfig-devel
+freetype-devel
+
+# network
+openssh
+rsync
+sshfs
+wireguard-tools
+wpa_supplicant
+wireless-regdb
+dhcpcd
+hostapd
+dnsmasq
+dhcp
+nginx
+iptables
+mosh
+curl
+wget
+usbmuxd
+libimobiledevice
+pcmciautils
+
+# tools
+vim
+nano
+dialog
+git
+zip
+unzip
+xz
+7zip
+unrar
+restic
+gnupg
+htop
+jq
+xxd
+
+# audio, optical, media
+alsa-utils
+xmms
+cdrdao
+dvd+rw-tools
+libdvdread
+libdvdcss
+cdparanoia
+cd-discid
+libcdio
+ffmpeg6
+chromaprint
+
+# documents and printing
+zathura
+zathura-pdf-poppler
+abiword
+gnumeric
+ghostscript
+cups
+ImageMagick
+links
