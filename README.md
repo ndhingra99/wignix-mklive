@@ -8,9 +8,9 @@ on this branch.
 
 ## What the image is
 
+- `/boot`, ext2, 128 MiB: room for two kernels with their initramfs.
 - MBR partition table, GRUB for BIOS.
 - `/`, ext4. The image is 2,400 MiB, so it fits a 4 GB drive, the smallest
-- `/`, ext4. The image is 1,900 MiB, so it fits a 2 GB drive, the smallest
   supported. On the first boot `wignix-growroot` grows the partition and
   the filesystem to the whole drive.
 - The packages in `pkglist.txt`, from the `i586` branch of `wignix-packages`.
@@ -23,6 +23,8 @@ on this branch.
 ## Building
 
 Check out `wignix-packages` (branch `i586`) next to this repository.
+`BUILDING.md` there has the full cycle: building the packages, bringing in
+upstream changes, the kernel.
 
 ```
 ./build-closure.sh        # cross-build the packages, logs in logs/
