@@ -1,0 +1,1 @@
+# Packages kept out of the live rootfs when the DVD is over size. Largest gains first.

@@ -16,3 +16,8 @@ release/
 packer/cloud-*/
 packer/vagrant-*/
 mklive-build*/
+iso/
+logs/
+keys/*.plist
+# NVIDIA video firmware extracted for the live disc; not redistributable.
+live-include/usr/lib/firmware/

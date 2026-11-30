@@ -1,0 +1,11 @@
+# Headless disc IPv4 host firewall, loaded by the iptables service: ssh is open.
+# Inbound is dropped unless it belongs to a connection this host opened,
+# outbound is allowed, and nothing is forwarded.
+*filter
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p tcp --dport 22 -j ACCEPT
+COMMIT

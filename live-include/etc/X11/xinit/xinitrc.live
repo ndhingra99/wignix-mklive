@@ -1,0 +1,18 @@
+#!/bin/sh
+# Live disc X session, started by the tty1 login hook. Once Window Maker is
+# up, the installer opens under sudo in a terminal centred on the screen (the
+# 10x20 bitmap font makes the geometry exact); the user's session file runs
+# the rest. wignix-installer removes this file from the installed system.
+(
+	until xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q window; do
+		sleep 1
+	done
+	set -- $(xdpyinfo | awk '/dimensions:/ { sub("x", " ", $2); print $2 }')
+	W=${1:-1024} H=${2:-768}
+	C=$(( (W - 40) / 10 )); [ "$C" -gt 100 ] && C=100
+	R=$(( (H - 100) / 20 )); [ "$R" -gt 40 ] && R=40
+	X=$(( (W - C * 10) / 2 )); Y=$(( (H - R * 20) / 2 - 11 ))
+	exec urxvt -title "WigNix installer" -fn 10x20 -geometry ${C}x${R}+${X}+${Y} \
+		-e sudo wignix-installer
+) &
+exec sh "$HOME/.xinitrc"

@@ -1,0 +1,11 @@
+if [ -x /sbin/agetty -o -x /bin/agetty ]; then
+	# util-linux specific settings
+	if [ "${tty}" = "tty1" ]; then
+		# Live disc: the live user is logged in on the first console and its
+		# login shell starts X (see /etc/profile.d/zz-live-x.sh).
+		GETTY_ARGS="--noclear -a wig"
+	fi
+fi
+
+BAUD_RATE=38400
+TERM_NAME=linux
