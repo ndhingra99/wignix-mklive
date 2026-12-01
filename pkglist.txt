@@ -257,6 +257,7 @@ xrandr
 wignix-vnc
 xpra
 wignix-fan
+wignix-enroll
 arandr
 libdockapp
 libdockapp-devel

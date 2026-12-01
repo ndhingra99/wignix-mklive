@@ -21,3 +21,6 @@ logs/
 keys/*.plist
 # NVIDIA video firmware extracted for the live disc; not redistributable.
 live-include/usr/lib/firmware/
+# Repository signing key and the staged copy of the repository.
+keys/*.pem
+repo-publish/
