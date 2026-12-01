@@ -93,6 +93,11 @@ echo '%wheel ALL=(ALL:ALL) ALL' > "$ROOTFS/etc/sudoers.d/wheel"
 chmod 440 "$ROOTFS/etc/sudoers.d/wheel"
 
 cp -a "$W/include/." "$ROOTFS/"
+# The image trusts every repository key in keys/ (publish-repo.sh writes it).
+if compgen -G "$W/keys/*.plist" >/dev/null; then
+	mkdir -p "$ROOTFS/var/db/xbps/keys"
+	cp "$W"/keys/*.plist "$ROOTFS/var/db/xbps/keys/"
+fi
 
 for s in $SERVICES; do
 	[ -d "$ROOTFS/etc/sv/$s" ] || die "no service $s in the image"

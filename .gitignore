@@ -1,3 +1,7 @@
 logs/
 out/
 mkimg-build.*/
+# Repository signing key and the staged copy of the repository.
+keys/*.pem
+repo-publish/
+keys/*.plist

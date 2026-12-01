@@ -10,6 +10,7 @@ zramen
 chrony
 dbus
 wignix-growroot
+wignix-enroll
 tp770-modifications
 
 # X and the desktop
