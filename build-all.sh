@@ -15,7 +15,7 @@ cd "$W/../wignix-packages" || exit 1
 first="linux-sandy broadcom-wl tp_smapi-modules smi2021-modules apfs-modules sandy-sysctl
  wignix-installer dialog cryptsetup lvm2 mdadm dosfstools mtools syslinux grub grub-x86_64-efi
  grub-i386-efi memtest86+ binutils xz device-mapper dhclient dracut-network openresolv
- squashfs-tools xorriso jq zstd"
+ jq zstd"
 browsers="librewolf helium"
 rest=$(clean "$W/machines.txt"; clean "$W/pkglist.txt" | grep -vxE 'librewolf|helium|.*-32bit')
 for p in $first $rest $browsers; do
