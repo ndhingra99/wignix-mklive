@@ -93,6 +93,7 @@ chromaprint
 # documents and printing
 zathura
 zathura-pdf-poppler
+poppler
 abiword
 gnumeric
 ghostscript
