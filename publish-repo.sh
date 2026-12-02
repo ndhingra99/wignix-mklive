@@ -5,6 +5,10 @@
 # The build repository stays unsigned: signing it breaks later xbps-src
 # local installs.
 #
+#   ./publish-repo.sh [<package list>...]
+# Each list given is published too, resolved on its own (the tiger branch's
+# pkglist.txt: its kernel cannot be installed beside linux-sandy).
+#
 # Needs keys/wignix-sandy-privkey.pem (the key the discs trust; created if
 # absent) and an SSH key the server's "publish" user accepts.
 set -euo pipefail
@@ -40,6 +44,11 @@ while read -r machine; do
     xbps-install -n -y -r "$root" "${R[@]}" "$machine" \
         | awk '{print $1}' >> "$root/closure"
 done < <(grep -vE '^\s*(#|$)' "$W/machines.txt")
+for list in "$@"; do
+    mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$list")
+    xbps-install -n -y -r "$root" "${R[@]}" base-system "${EXTRA[@]}" \
+        | awk '{print $1}' >> "$root/closure"
+done
 sort -u -o "$root/closure" "$root/closure"
 [ -s "$root/closure" ]
 rm -rf "$STAGE"
