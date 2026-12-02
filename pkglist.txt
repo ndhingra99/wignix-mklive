@@ -277,3 +277,9 @@ wmhikikomori
 wmweather+
 wignix-menu
 gmenu-dbusmenu-proxy
+# Building WigNix on a WigNix machine: xbps-src needs git, the image and
+# source tooling bsdtar, the disc build mksquashfs and xorriso.
+git
+bsdtar
+squashfs-tools
+xorriso
