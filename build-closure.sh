@@ -17,16 +17,16 @@ sum=$W/logs/closure-summary.txt
 
 cd "$S" || exit 1
 if ! compgen -G "$REPO/glibc-[0-9]*.i586.xbps" >/dev/null; then
-	./xbps-src -a i586 pkg glibc > "$W/logs/pkgs/glibc.log" 2>&1 ||
+	./xbps-src -A x86_64 -a i586 pkg glibc > "$W/logs/pkgs/glibc.log" 2>&1 ||
 		{ echo "FAIL  glibc" | tee -a "$sum"; exit 1; }
-	./xbps-src zap >> "$W/logs/pkgs/glibc.log" 2>&1
-	./xbps-src binary-bootstrap >> "$W/logs/pkgs/glibc.log" 2>&1 || exit 1
+	./xbps-src -A x86_64 zap >> "$W/logs/pkgs/glibc.log" 2>&1
+	./xbps-src -A x86_64 binary-bootstrap >> "$W/logs/pkgs/glibc.log" 2>&1 || exit 1
 fi
 
 pass=0 fail=0
 for p in $(grep -vE '^\s*(#|$)' "$W/pkglist.txt"); do
 	start=$SECONDS
-	if ./xbps-src -a i586 pkg "$p" > "$W/logs/pkgs/$p.log" 2>&1; then
+	if ./xbps-src -A x86_64 -a i586 pkg "$p" > "$W/logs/pkgs/$p.log" 2>&1; then
 		echo "PASS  $p  ($((SECONDS - start))s)" >> "$sum"; pass=$((pass + 1))
 	else
 		echo "FAIL  $p  ($((SECONDS - start))s)  $(grep -m1 -E '=> ERROR|error:' "$W/logs/pkgs/$p.log" | cut -c1-120)" >> "$sum"
