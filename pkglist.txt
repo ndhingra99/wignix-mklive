@@ -270,3 +270,9 @@ x1nano-modifications
 sof-firmware
 alsa-ucm-conf
 alsa-tools
+# Building WigNix on a WigNix machine: xbps-src needs git, the image and
+# source tooling bsdtar, the disc build mksquashfs and xorriso.
+git
+bsdtar
+squashfs-tools
+xorriso
