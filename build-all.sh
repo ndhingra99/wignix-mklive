@@ -1,8 +1,9 @@
 #!/bin/bash
-# Builds everything the disc needs, in order, continuing past failures:
-# the kernel and its out-of-tree modules, the boot tooling mklive installs,
-# machines.txt, pkglist.txt, the browsers last. A rerun only builds what is
-# missing. Failures go to logs/build-all.failed; the last line counts them.
+# Builds everything the tiger disc needs in the sandy package tree, in order,
+# continuing past failures: linux-tiger, the boot tooling mklive installs,
+# pkglist.txt, the browsers last. Whatever the sandy build already produced
+# is skipped, so after a sandy build this adds only the kernel and the few
+# packages the X1 Nano list has on top. Failures go to logs/build-all.failed; the last line counts them.
 #   ./build-all.sh > logs/build-all.log 2>&1
 set -u
 W=$(cd "$(dirname "$0")" && pwd)
@@ -11,8 +12,8 @@ mkdir -p "$W/logs"
 failed=$W/logs/build-all.failed
 : > "$failed"
 clean() { grep -vE '^\s*(#|$)' "$1"; }
-cd "$W/../wignix-packages" || exit 1
-first="linux-sandy broadcom-wl tp_smapi-modules smi2021-modules apfs-modules sandy-sysctl
+cd "$W/../../sandy/wignix-packages" || exit 1
+first="linux-tiger sandy-sysctl
  wignix-installer dialog cryptsetup lvm2 mdadm dosfstools mtools syslinux grub grub-x86_64-efi
  grub-i386-efi memtest86+ binutils xz device-mapper dhclient dracut-network openresolv
  jq zstd"

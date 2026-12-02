@@ -1,11 +1,11 @@
 #!/bin/bash
-# Pull the newest stable kernel, build linux-sandy and its out-of-tree modules, boot-test it.
+# Pull the newest stable kernel, build linux-tiger in the sandy package tree, boot-test it.
 #   ./kernel-update.sh            pull + build + boot test
 #   ./kernel-update.sh --check    print current and available versions only
 set -euo pipefail
 W=$(cd "$(dirname "$0")" && pwd)
-PKG=linux-sandy ARCH=x86_64_sandy CHANNEL=stable QEMU_CPU=SandyBridge QEMU_MACHINE=q35 EXTRA_MODULES="broadcom-wl tp_smapi-modules smi2021-modules apfs-modules"
-P=$W/../wignix-packages
+PKG=linux-tiger ARCH=x86_64_sandy CHANNEL=stable QEMU_CPU=max QEMU_MACHINE=q35 EXTRA_MODULES=""
+P=$W/../../sandy/wignix-packages
 T=$P/srcpkgs/$PKG/template
 cur=$(sed -n 's/^version=//p' "$T")
 
@@ -58,7 +58,9 @@ for m in $EXTRA_MODULES; do
     ./xbps-src -A "$ARCH" pkg "$m"
 done
 
-# Boot test on the oldest supported CPU: the kernel must reach the root-mount panic.
+# Boot test under QEMU's software emulation with its fullest CPU model (the
+# kernel uses no vector instructions, so the missing AVX-512 does not matter):
+# the kernel must reach the root-mount panic.
 # Packages land in XBPS_ALT_REPOSITORY (etc/conf), not under the git branch.
 repo=$P/hostdir/binpkgs/$(sed -n 's/^XBPS_ALT_REPOSITORY=//p' etc/conf)
 img=$(mktemp)

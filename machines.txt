@@ -1,3 +1,2 @@
-# One per machine, installed by void-installer from DMI, never together.
-w520-modifications
-macpro2013-modifications
+# No per-machine packages: this disc is for one machine, and its package
+# (x1nano-modifications) is in pkglist.txt.

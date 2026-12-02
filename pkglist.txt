@@ -1,4 +1,5 @@
-# Top-level packages from the W520 list (sandy.txt); dependencies follow from these.
+# Top-level packages of the X1 Nano disc; dependencies follow from these.
+# Everything comes from the sandy repository (see build-iso.sh).
 ImageMagick
 WindowMaker
 age
@@ -10,7 +11,6 @@ base-system
 # dracut needs the zstd CLI: the kernels only decompress zstd initramfs images.
 zstd
 boost-devel
-broadcom-wl
 bubblewrap
 ccache
 cd-discid
@@ -85,22 +85,15 @@ librewolf
 libunwind-devel
 libva-utils
 libxkbregistry
-linux-firmware-amd
 linux-firmware-intel
-linux-firmware-nvidia
 lm_sensors
 lsof
 mbedtls2
-memtest_vulkan
-mesa-ati-dri
 mesa-demos
-amdgpu_top
-mesa-nouveau-dri
-# Vulkan: radv for the Mac Pro 2013 FirePros, NVK for whatever nouveau
-# supports, lavapipe as the software fallback.
+# Vulkan: anv for the Iris Xe, lavapipe as the software fallback.
 mesa-dri
-mesa-vulkan-radeon
-mesa-vulkan-nouveau
+mesa-vulkan-intel
+intel-media-driver
 mesa-vulkan-lavapipe
 vulkan-loader
 Vulkan-Tools
@@ -120,8 +113,7 @@ libgbm-32bit
 libva-32bit
 libvdpau-32bit
 mesa-dri-32bit
-mesa-vulkan-radeon-32bit
-mesa-vulkan-nouveau-32bit
+mesa-vulkan-intel-32bit
 mesa-vulkan-lavapipe-32bit
 vulkan-loader-32bit
 libX11-32bit
@@ -192,7 +184,6 @@ rsync
 rxvt-unicode
 samba
 scrot
-smi2021-modules
 sqlite-devel
 st
 strace
@@ -256,13 +247,10 @@ xrandr
 # VNC mirror of the display, localhost only, service off by default.
 wignix-vnc
 xpra
-wignix-fan
 wignix-enroll
 arandr
 libdockapp
 libdockapp-devel
-tp_smapi-modules
-apfs-modules
 wmbio
 wmeyes
 wmfortune
@@ -277,3 +265,8 @@ wmhikikomori
 wmweather+
 wignix-menu
 gmenu-dbusmenu-proxy
+# ThinkPad X1 Nano Gen 1: the machine package, audio DSP firmware, hda-verb.
+x1nano-modifications
+sof-firmware
+alsa-ucm-conf
+alsa-tools
