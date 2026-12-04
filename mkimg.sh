@@ -60,7 +60,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-in_root() { chroot "$ROOTFS" "$@"; }
+# The host's TMPDIR does not exist inside the image.
+in_root() { env -u TMPDIR chroot "$ROOTFS" "$@"; }
 
 info_msg "Installing the packages..."
 # The kernel's install hook builds the initramfs; it has to be a generic one,
