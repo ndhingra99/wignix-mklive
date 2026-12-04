@@ -22,6 +22,8 @@ KEY=$W/keys/wignix-sandy-privkey.pem
 DEST=${WIGNIX_PUBLISH:-publish@wignix.net}:$BRANCH/
 SUBS=("" nonfree multilib multilib/nonfree)
 
+step() { echo "== $(date +%T) $*"; }
+
 # The published source/ is HEAD of both trees, so it has to be what was built.
 for g in "$VP" "$W"; do
     if [ -n "$(git -C "$g" status --porcelain)" ]; then
@@ -33,6 +35,7 @@ export XBPS_ARCH=$A XBPS_TARGET_ARCH=$A
 [ -f "$KEY" ] || { umask 077; openssl genrsa -out "$KEY" 4096; umask 022; }
 root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
 mapfile -t PKGS < <(grep -vE '^\s*(#|$)' "$W/pkglist.txt")
+step "resolving the package list"
 R=()
 for sub in "${SUBS[@]}"; do
     [ -d "$REPO/$sub" ] && R+=(-R "$REPO/$sub")
@@ -54,6 +57,7 @@ sort -u -o "$root/closure" "$root/closure"
 rm -rf "$STAGE"
 for sub in "${SUBS[@]}"; do mkdir -p "$STAGE/$sub"; done
 
+step "collecting source for $(wc -l < "$root/closure") packages"
 # Corresponding source, beside the binaries in source/: both trees at HEAD
 # and the upstream distfiles of every package in the closure. Restricted
 # packages are not redistributable and are left out. A package whose
@@ -83,6 +87,7 @@ for g in "$VP" "$W"; do
         -o "$srcdir/$n-$(git -C "$g" rev-parse --short=12 HEAD).tar.gz" HEAD
 done
 
+step "staging the packages"
 while read -r pv; do
     for sub in "${SUBS[@]}"; do
         src="$REPO/${sub:+$sub/}$pv.$A.xbps"
@@ -106,9 +111,10 @@ for sub in "${SUBS[@]}"; do
         xbps-rindex -c "$r" >/dev/null
         continue
     fi
-    xbps-rindex -a "$r"/*.xbps
+    step "indexing and signing $(compgen -G "$r/*.xbps" | wc -l) packages in ${sub:-main}"
+    xbps-rindex -a "$r"/*.xbps >/dev/null
     xbps-rindex --privkey "$KEY" --sign --signedby "git@wignix.net" "$r"
-    xbps-rindex --privkey "$KEY" --sign-pkg "$r"/*.xbps
+    xbps-rindex --privkey "$KEY" --sign-pkg "$r"/*.xbps >/dev/null
 done
 
 # The public key the disc trusts, in the name and format xbps stores it.
@@ -118,6 +124,7 @@ compgen -G "$keyroot/var/db/xbps/keys/*.plist" >/dev/null
 rm -f "$W"/keys/*.plist
 cp "$keyroot"/var/db/xbps/keys/*.plist "$W/keys/"
 
-rsync -a --delete --chmod=D755,F644 "$STAGE/" "$DEST"
+step "uploading $(du -sh "$STAGE" | cut -f1) to $DEST"
+rsync -a --delete --partial --info=progress2 --chmod=D755,F644 "$STAGE/" "$DEST"
 echo "published $(wc -l < "$root/closure") packages:" \
     "ssh://repo@wignix.net/$BRANCH"
