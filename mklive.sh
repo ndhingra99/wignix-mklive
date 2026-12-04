@@ -25,6 +25,8 @@
 # THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #-
 umask 022
+# A TMPDIR from the host does not exist inside the chroots.
+unset TMPDIR
 
 . ./lib.sh
 
@@ -637,6 +639,11 @@ case "$LINUX_VERSION" in
         IGNORE_PKGS+=(linux)
         PACKAGE_LIST+=("$LINUX_VERSION")
         LINUX_VERSION="$(XBPS_ARCH=$TARGET_ARCH $XBPS_QUERY_CMD -r "$ROOTFS" ${XBPS_REPOSITORY:=-R} -x "$LINUX_VERSION" | grep 'linux[0-9._]\+')"
+        ;;
+    linux-tiger)
+        # base-system wants "linux", which is linux-sandy and conflicts.
+        IGNORE_PKGS+=(linux)
+        PACKAGE_LIST+=(linux-tiger linux-base)
         ;;
     linux-@(core2|sandy))
         PACKAGE_LIST+=("$LINUX_VERSION" linux-base)
