@@ -1,0 +1,3 @@
+# Packages whose build dependencies need the 32-bit set (virt-manager: libvirt,
+# xen, gcc-multilib, glibc-32bit). build-multilib-missing.sh builds them.
+virt-manager
