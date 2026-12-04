@@ -25,6 +25,8 @@
 # THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #-
 umask 022
+# A TMPDIR from the host does not exist inside the chroots.
+unset TMPDIR
 
 . ./lib.sh
 
