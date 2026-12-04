@@ -48,6 +48,7 @@ sshfs
 wireguard-tools
 wpa_supplicant
 wireless-regdb
+rtw8822b-firmware
 dhcpcd
 hostapd
 dnsmasq
