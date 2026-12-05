@@ -31,6 +31,12 @@ chroot ${NEWROOT} passwd -d $USERNAME >/dev/null 2>&1
 chroot ${NEWROOT} sh -c 'echo "root:wignix" | chpasswd -c SHA512'
 chroot ${NEWROOT} sh -c "echo "$USERNAME:wignix" | chpasswd -c SHA512"
 
+# A second user, dev, with the same default password. WindowMaker installs
+# Rust for it at its first X login. Installed systems keep it: the installer
+# copies this system and removes only the live user.
+chroot ${NEWROOT} useradd -m -c dev -G audio,video -s $USERSHELL dev
+chroot ${NEWROOT} sh -c 'echo "dev:wignix" | chpasswd -c SHA512'
+
 # Enable sudo permission by default.
 if [ -f ${NEWROOT}/etc/sudoers ]; then
     echo "${USERNAME} ALL=(ALL:ALL) NOPASSWD: ALL" > "${NEWROOT}/etc/sudoers.d/99-void-live"
