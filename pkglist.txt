@@ -58,6 +58,9 @@ iptables
 mosh
 wignix-remote-desktop
 claws-mail
+keepassxc-cli
+netsurf
+dillo
 curl
 wget
 usbmuxd
