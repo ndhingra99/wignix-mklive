@@ -57,6 +57,7 @@ nginx
 iptables
 mosh
 wignix-remote-desktop
+claws-mail
 curl
 wget
 usbmuxd
