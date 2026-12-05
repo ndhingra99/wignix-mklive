@@ -47,9 +47,12 @@ while read -r machine; do
     xbps-install -n -y -r "$root" "${R[@]}" "$machine" \
         | awk '{print $1}' >> "$root/closure"
 done < <(grep -vE '^\s*(#|$)' "$W/machines.txt")
+# An extra list may bring its own kernel (linux-tiger). base-system wants
+# "linux", which is linux-sandy and conflicts with it, so ignore that here.
+mkdir -p "$root/xbps.d"; echo ignorepkg=linux > "$root/xbps.d/ignore.conf"
 for list in "$@"; do
     mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$list")
-    xbps-install -n -y -r "$root" "${R[@]}" base-system "${EXTRA[@]}" \
+    xbps-install -n -y -r "$root" -C "$root/xbps.d" "${R[@]}" base-system "${EXTRA[@]}" \
         | awk '{print $1}' >> "$root/closure"
 done
 sort -u -o "$root/closure" "$root/closure"
