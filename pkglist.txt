@@ -25,6 +25,8 @@ dmidecode
 dmenu
 dnsmasq
 mosh
+wignix-remote-desktop
+wignix-remote-desktop-server
 dhcp
 hostapd
 docker
