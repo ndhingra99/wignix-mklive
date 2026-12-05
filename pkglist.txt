@@ -25,6 +25,7 @@ dmidecode
 dmenu
 dnsmasq
 mosh
+wignix-remote-desktop
 docker
 dejavu-fonts-ttf
 docker-buildx
