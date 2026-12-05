@@ -24,6 +24,7 @@ dhcpcd-gtk
 dmidecode
 dmenu
 dnsmasq
+mosh
 docker
 dejavu-fonts-ttf
 docker-buildx
