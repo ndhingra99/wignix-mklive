@@ -289,3 +289,4 @@ git
 bsdtar
 squashfs-tools
 xorriso
+socklog-void

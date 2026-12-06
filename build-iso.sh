@@ -42,7 +42,7 @@ export SQUASHFS_ARGS="-Xbcj x86 -Xdict-size 100%"
 mkdir -p "$W/iso"
 out=$W/iso/wignix-$F${VARIANT:+-$VARIANT}-$(date -u +%Y%m%d).iso
 INCLUDES=(-I "$W/live-include")
-SERVICES="dbus dhcpcd wpa_supplicant acpid chronyd zramen iptables ip6tables elogind cronie"
+SERVICES="dbus dhcpcd wpa_supplicant acpid chronyd zramen iptables ip6tables elogind cronie socklog-unix nanoklogd"
 if [ "$VARIANT" = headless ]; then
 	INCLUDES+=(-I "$W/live-include-headless")
 	SERVICES="$SERVICES sshd"
