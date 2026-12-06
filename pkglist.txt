@@ -60,6 +60,7 @@ wignix-remote-desktop
 claws-mail
 keepassxc-cli
 netsurf
+mime-types
 dillo
 curl
 wget
