@@ -27,7 +27,7 @@ LIVE_USER=wig
 PASSWORD=wignix
 USER_GROUPS="wheel audio video input storage network cdrom optical floppy"
 SERVICES="udevd agetty-tty1 agetty-tty2 agetty-tty3 agetty-tty4 agetty-tty5 agetty-tty6
- dhcpcd dbus usbmuxd chronyd zramen alsa"
+ dhcpcd dbus usbmuxd chronyd zramen alsa socklog-unix nanoklogd"
 
 if [ "$(id -u)" != 0 ]; then
 	exec unshare --map-auto --map-root-user --mount --pid --fork --kill-child "$0" "$@"

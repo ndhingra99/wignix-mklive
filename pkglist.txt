@@ -106,3 +106,4 @@ ghostscript
 cups
 ImageMagick
 links
+socklog-void
