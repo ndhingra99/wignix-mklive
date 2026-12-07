@@ -32,9 +32,10 @@ export XBPS_ARCH=$A XBPS_TARGET_ARCH=$A
 root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
 mapfile -t PKGS < <(grep -vE '^\s*(#|$)' "$W/pkglist.txt")
 step "resolving the package list"
-R=()
+R=() Q=()
 for sub in "${SUBS[@]}"; do
     [ -d "$REPO/$sub" ] && R+=(-R "$REPO/$sub")
+    [ -d "$REPO/$sub" ] && Q+=(--repository="$REPO/$sub")
 done
 xbps-install -S -n -y -r "$root" "${R[@]}" "${PKGS[@]}" \
     | awk '{print $1}' > "$root/closure"
@@ -52,7 +53,10 @@ srcdir=$STAGE/source; mkdir -p "$srcdir/distfiles"
 missing=()
 while read -r pv; do
     name=${pv%-*}; ver=${pv##*-}; ver=${ver%_*}
-    t=$VP/srcpkgs/${name%-32bit}
+    # The template that built this binary: its sourcepkg, not its name, which
+    # an upstream rename can point at another template (icu-devel).
+    src=$(xbps-query -i "${Q[@]}" -p sourcepkg "$pv" 2>/dev/null) || :
+    t=$VP/srcpkgs/${src:-${name%-32bit}}
     [ -e "$t/template" ] || { missing+=("$pv(no template)"); continue; }
     base=$(basename "$(readlink -f "$t")")
     tmpl=$VP/srcpkgs/$base/template
