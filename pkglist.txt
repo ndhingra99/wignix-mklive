@@ -58,6 +58,7 @@ iptables
 mosh
 wignix-remote-desktop
 claws-mail
+sylpheed
 netsurf
 mime-types
 dillo
