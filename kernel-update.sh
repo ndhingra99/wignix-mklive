@@ -1,11 +1,11 @@
 #!/bin/bash
-# Pull the newest stable kernel, build linux-tiger in the sandy package tree, boot-test it.
+# Pull the newest stable kernel, build linux-tiger in the tiger package tree (natively, on the X1 Nano), boot-test it.
 #   ./kernel-update.sh            pull + build + boot test
 #   ./kernel-update.sh --check    print current and available versions only
 set -euo pipefail
 W=$(cd "$(dirname "$0")" && pwd)
-PKG=linux-tiger ARCH=x86_64_sandy CHANNEL=stable QEMU_CPU=max QEMU_MACHINE=q35 EXTRA_MODULES=""
-P=$W/../../sandy/wignix-packages
+PKG=linux-tiger ARCH=x86_64_tiger CHANNEL=stable QEMU_CPU=max QEMU_MACHINE=q35 EXTRA_MODULES=""
+P=$W/../wignix-packages
 T=$P/srcpkgs/$PKG/template
 cur=$(sed -n 's/^version=//p' "$T")
 

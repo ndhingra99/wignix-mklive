@@ -1,5 +1,5 @@
 # Top-level packages of the X1 Nano disc; dependencies follow from these.
-# Everything comes from the sandy repository (see build-iso.sh).
+# Everything is built for the X1 Nano in the tiger tree (see build-all.sh).
 ImageMagick
 WindowMaker
 age
@@ -220,7 +220,7 @@ zeromq-devel
 zimg
 zip
 zramen
-sandy-sysctl
+tiger-sysctl
 wignix-installer
 xfsprogs
 usbmuxd

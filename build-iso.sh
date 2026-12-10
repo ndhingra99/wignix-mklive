@@ -2,9 +2,7 @@
 # Builds the installer DVD from the local repository, unprivileged inside a user namespace.
 #   ./build-iso.sh            desktop disc  -> iso/wignix-tiger-<date>.iso
 #   ./build-iso.sh headless   server disc   -> iso/wignix-tiger-headless-<date>.iso
-# The packages are the sandy ones (Tiger Lake runs them unchanged); only the
-# kernel, linux-tiger, is built for this machine. The repository is the one in
-# the sandy checkout of wignix-packages, beside this branch's directory.
+# Every package is built for this machine in the tiger tree (see build-all.sh).
 # The disc trusts every key in keys/; without one it can only install from itself.
 # Packages named in iso-drop.txt stay out of the live rootfs and go in the disc's repository.
 # live-include/ logs the live user in on tty1 and starts X; slim is enabled on the
@@ -15,8 +13,8 @@ set -euo pipefail
 VARIANT=${1:-}
 F=tiger
 W=$(cd "$(dirname "$0")" && pwd)
-A=x86_64_sandy
-REPO=$W/../../sandy/wignix-packages/hostdir/binpkgs/sandy
+A=x86_64_$F
+REPO=$W/../wignix-packages/hostdir/binpkgs/$F
 
 if [ "$(id -u)" != 0 ]; then
 	exec unshare --map-auto --map-root-user --mount --pid --fork --kill-child "$0" "$@"
