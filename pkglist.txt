@@ -7,6 +7,9 @@ alsa-pipewire
 alsa-utils
 amiri-font
 base-devel
+# xbps-src bootstrap needs gnat on the host (BUILD-TIGER.md); nothing else
+# depends on gcc-ada, so it is listed to be published.
+gcc-ada
 base-system
 # dracut needs the zstd CLI: the kernels only decompress zstd initramfs images.
 zstd
