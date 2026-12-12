@@ -35,3 +35,17 @@ What each step does:
 - `publish-repo.sh` refuses a tree with uncommitted changes, so commit first.
 
 The 32-bit set (steam and the `-32bit` packages) is not built for tiger yet.
+
+## Desktop scale
+
+The desktop runs at a whole-number scale, 2 on the X1 Nano's ~196 dpi panel.
+`wignix-scale` (wmaker-desktop) picks it: `/etc/wignix/scale` if set, else
+from the primary output's real size (2 from 168 dpi, 3 from 264). At login
+`~/.xinitrc` sources `/usr/lib/wignix/scale-session`, which publishes it as
+`Xft.dpi` (96 per step) and over XSETTINGS (xsettingsd), with GTK's window
+scale and Qt5 scaling; nothing changes at 1. Toolkits and browsers follow on
+their own; Window Maker, the menubar, the dockapps, urxvt, st, slim,
+xscreensaver, feh, tigervnc and the WigNix tools carry `wignix-hidpi`
+patches (or commits in their wignix-* repos) that read `Xft.dpi`. slim
+computes the scale itself, before any session. Pixel art (button glyphs,
+dockapps, slim's panel) is drawn with every pixel repeated, never smoothed.
