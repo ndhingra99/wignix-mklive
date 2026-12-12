@@ -52,6 +52,7 @@ font-bitstream-100dpi
 font-bitstream-75dpi
 freerdp
 fuse-sshfs
+gdb
 gimp
 glaxnimate
 glxinfo
