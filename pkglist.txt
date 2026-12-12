@@ -218,6 +218,7 @@ xclip
 xdg-utils
 xorg
 xscreensaver
+xsettingsd
 yt-dlp
 zathura
 zathura-pdf-poppler
