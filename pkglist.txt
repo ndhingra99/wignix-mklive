@@ -219,6 +219,8 @@ xdg-utils
 xorg
 xscreensaver
 yt-dlp
+zathura
+zathura-pdf-poppler
 zeromq-devel
 zimg
 zip
