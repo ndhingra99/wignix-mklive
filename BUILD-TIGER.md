@@ -19,7 +19,8 @@ sudo xbps-install -S file binutils findutils make gawk bash sed gcc gcc-ada \
 cd wignix-mklive
 mkdir -p logs
 ./bootstrap-chroot.sh > logs/bootstrap-chroot.log 2>&1   # once
-./build-all.sh        > logs/build-all.log 2>&1          # resumable
+./build-all.sh 2>&1 | tee logs/build-all.log            # resumable
+./build-multilib-missing.sh 2>&1 | tee logs/build-multilib.log   # 32-bit set, then Steam
 ./build-iso.sh                                           # iso/wignix-tiger-<date>.iso
 ./publish-repo.sh                                        # ssh://repo@wignix.net/tiger
 ```
@@ -34,7 +35,7 @@ What each step does:
 - `build-all.sh` builds the kernel, the boot tooling, `pkglist.txt` and the browsers (last), and cleans the chroot after every package. Packages already built are skipped. Failures go to `logs/build-all.failed`.
 - `publish-repo.sh` refuses a tree with uncommitted changes, so commit first.
 
-The 32-bit set (steam and the `-32bit` packages) is not built for tiger yet.
+- `build-multilib-missing.sh` builds the 32-bit set Steam needs: every `-32bit` package in `pkglist.txt` that does not install yet is traced to its source package, added to `multilib.txt` and built in a native i686 masterdir (`masterdir-i686`, made with `xbps-src -A i686 binary-bootstrap` from Void's i686 repository, generic i686 flags). Each such build also yields its `<pkg>-32bit` package labelled `x86_64_tiger`, in `hostdir/binpkgs/tiger/multilib`. It repeats until the set installs, then builds `after-multilib.txt` (Steam) natively. Failures go to `logs/build-multilib-missing.failed`. `build-multilib.sh` rebuilds the whole of `multilib.txt`.
 
 ## Desktop scale
 

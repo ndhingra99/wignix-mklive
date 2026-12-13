@@ -1,0 +1,4 @@
+# Native packages that need the 32-bit set first: Steam's runtime needs the
+# -32bit libraries. build-multilib-missing.sh builds them once the set is
+# complete; build-all.sh leaves them out.
+steam
