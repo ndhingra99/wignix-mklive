@@ -170,7 +170,6 @@ noto-fonts-cjk
 noto-fonts-emoji
 oath-toolkit
 obs
-openjdk11-jre
 pavucontrol
 pipewire
 protobuf
