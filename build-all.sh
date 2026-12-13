@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds everything the tiger disc needs, natively on the X1 Nano (Tiger Lake),
 # in order, continuing past failures: linux-tiger, the boot tooling mklive
-# installs, pkglist.txt, the browsers last. Every package gets -march=tigerlake
+# installs, pkglist.txt, Helium last. Every package gets -march=tigerlake
 # (wignix-packages/common/build-profiles/x86_64_tiger.sh). After each package
 # the build chroot is cleaned. Failures go to logs/build-all.failed.
 # Needs the chroot first: ./bootstrap-chroot.sh
@@ -21,9 +21,9 @@ first="linux-tiger tiger-sysctl
  wignix-installer dialog cryptsetup lvm2 mdadm dosfstools mtools syslinux grub grub-x86_64-efi
  grub-i386-efi memtest86+ binutils xz device-mapper dhclient dracut-network openresolv
  jq zstd"
-browsers="librewolf helium"
+browsers="helium"
 # The 32-bit set (steam, the -32bit packages) is not built for tiger yet.
-rest=$(clean "$W/pkglist.txt" | grep -vxE 'librewolf|helium|steam|.*-32bit')
+rest=$(clean "$W/pkglist.txt" | grep -vxE 'helium|steam|.*-32bit')
 for p in $first $rest $browsers; do
 	echo "=== build: $p $(date +%H:%M:%S)"
 	if ! nice -n 10 ./xbps-src -A "$A" -j "$jobs" pkg "$p"; then

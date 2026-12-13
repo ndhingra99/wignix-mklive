@@ -88,7 +88,6 @@ libllvm21
 libmagick-devel
 libreoffice
 poppler
-librewolf
 libunwind-devel
 libva-utils
 libxkbregistry
