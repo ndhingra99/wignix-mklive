@@ -4,7 +4,8 @@
 # package to its source package through the srcpkgs symlinks, appends the sources
 # to multilib.txt and builds them in the i686 masterdir. Repeats until nothing is
 # missing or only sources that already failed remain. Failures go to
-# logs/build-multilib-missing.failed.
+# logs/build-multilib-missing.failed. JOBS sets the compile jobs, NO_NATIVE=1
+# skips the native packages (after-multilib.txt).
 set -u
 W=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$W/logs"
@@ -51,7 +52,12 @@ for round in 1 2 3 4 5 6 7 8; do
 		fi
 	done
 done
-# Native packages that could not build before the 32-bit set existed.
+# Native packages that could not build before the 32-bit set existed. They
+# use the main masterdir: NO_NATIVE=1 skips them while build-all.sh runs.
+if [ "${NO_NATIVE:-0}" = 1 ]; then
+	echo "=== multilib: done $(date +%H:%M:%S), $(wc -l < "$failed") failed, native packages skipped (NO_NATIVE=1)"
+	exit 0
+fi
 for p in $(grep -vE '^\s*(#|$)' "$W/after-multilib.txt"); do
 	echo "=== multilib: native $p $(date +%H:%M:%S)"
 	if ! nice -n 10 ./xbps-src -A x86_64_tiger -j "$jobs" pkg "$p"; then
