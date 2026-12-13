@@ -187,7 +187,6 @@ restic
 ripgrep
 rsync
 rxvt-unicode
-samba
 scrot
 sqlite-devel
 st
