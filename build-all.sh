@@ -22,7 +22,8 @@ first="linux-tiger tiger-sysctl
  grub-i386-efi memtest86+ binutils xz device-mapper dhclient dracut-network openresolv
  jq zstd"
 browsers="helium"
-# The 32-bit set (steam, the -32bit packages) is not built for tiger yet.
+# The 32-bit set (the -32bit packages) and Steam come after this run, from
+# build-multilib-missing.sh.
 rest=$(clean "$W/pkglist.txt" | grep -vxE 'helium|steam|.*-32bit')
 for p in $first $rest $browsers; do
 	echo "=== build: $p $(date +%H:%M:%S)"
