@@ -15,6 +15,8 @@ jobs=${JOBS:-$((n > 1 ? n - 1 : 1))}
 failed=$W/logs/build-multilib-missing.failed
 : > "$failed"
 cd "$W/../wignix-packages" || exit 1
+# the i686 masterdir, from Void's i686 repository, as in build-multilib.sh
+[ -s masterdir-i686/.xbps_chroot_init ] || ./xbps-src -A i686 binary-bootstrap || exit 1
 repo=hostdir/binpkgs/tiger
 missing() {
 	local root pk p
