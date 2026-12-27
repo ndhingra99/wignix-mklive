@@ -1,4 +1,4 @@
-# Top-level packages from the W520 list (sandy.txt); dependencies follow from these.
+# Packages on every WigNix x86_64 disc; each machine adds its own (machines/*.sh).
 ImageMagick
 WindowMaker
 age
@@ -93,16 +93,12 @@ librewolf
 libunwind-devel
 libva-utils
 libxkbregistry
-linux-firmware-intel
-linux-firmware-nvidia
 lm_sensors
 lsof
 mbedtls2
 mesa-demos
-mesa-nouveau-dri
 # Vulkan: NVK for the Quadro 2000M, lavapipe as the software fallback.
 mesa-dri
-mesa-vulkan-nouveau
 mesa-vulkan-lavapipe
 vulkan-loader
 Vulkan-Tools
@@ -122,7 +118,6 @@ libgbm-32bit
 libva-32bit
 libvdpau-32bit
 mesa-dri-32bit
-mesa-vulkan-nouveau-32bit
 mesa-vulkan-lavapipe-32bit
 vulkan-loader-32bit
 libX11-32bit
@@ -192,14 +187,12 @@ rsync
 rxvt-unicode
 samba
 scrot
-smi2021-modules
 sqlite-devel
 st
 strace
 perf
 terminus-font
 tigervnc
-tlp
 tmux
 unar
 unbound-devel
@@ -211,7 +204,6 @@ wget
 wireguard
 wireplumber
 wmaker-desktop
-wmbatteries
 wmclock
 wmix
 wmmon
@@ -226,7 +218,6 @@ zeromq-devel
 zimg
 zip
 zramen
-sandy-sysctl
 wignix-installer
 xfsprogs
 usbmuxd
@@ -256,18 +247,15 @@ xrandr
 # VNC mirror of the display, localhost only, service off by default.
 wignix-vnc
 xpra
-wignix-fan
 wignix-enroll
 arandr
 libdockapp
 libdockapp-devel
-tp_smapi-modules
 wmbio
 wmeyes
 wmfortune
 wmtrash
 wmwebcam
-wmbattery
 wmtime
 wmtimer
 wmsun
@@ -283,3 +271,9 @@ bsdtar
 squashfs-tools
 xorriso
 socklog-void
+
+# From the X1 Nano list: a PDF viewer, the desktop-scale XSETTINGS daemon, a debugger.
+zathura
+zathura-pdf-poppler
+xsettingsd
+gdb

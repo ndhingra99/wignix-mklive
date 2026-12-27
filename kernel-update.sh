@@ -1,10 +1,14 @@
 #!/bin/bash
-# Pull the newest stable kernel, build linux-sandy and its out-of-tree modules, boot-test it.
-#   ./kernel-update.sh            pull + build + boot test
-#   ./kernel-update.sh --check    print current and available versions only
+# Pull the newest stable kernel into a machine's kernel package (machines/*.sh),
+# build it and its out-of-tree modules, boot-test it on that machine's CPU.
+#   ./kernel-update.sh <machine>            pull + build + boot test
+#   ./kernel-update.sh <machine> --check    print current and available versions only
 set -euo pipefail
 W=$(cd "$(dirname "$0")" && pwd)
-PKG=linux-sandy ARCH=x86_64_sandy CHANNEL=stable QEMU_CPU=SandyBridge QEMU_MACHINE=q35 EXTRA_MODULES="tp_smapi-modules smi2021-modules"
+M=${1:?usage: $0 <machine> [--check]}; shift
+[ -f "$W/machines/$M.sh" ] || { echo "no machines/$M.sh" >&2; exit 1; }
+. "$W/machines/$M.sh"
+PKG=$KERNEL ARCH=x86_64 CHANNEL=stable QEMU_MACHINE=q35 EXTRA_MODULES=$MODULES
 P=$W/../wignix-packages
 T=$P/srcpkgs/$PKG/template
 cur=$(sed -n 's/^version=//p' "$T")
@@ -58,7 +62,7 @@ for m in $EXTRA_MODULES; do
     ./xbps-src -A "$ARCH" pkg "$m"
 done
 
-# Boot test on the oldest supported CPU: the kernel must reach the root-mount panic.
+# Boot test on the machine's CPU model: the kernel must reach the root-mount panic.
 # Packages land in XBPS_ALT_REPOSITORY (etc/conf), not under the git branch.
 repo=$P/hostdir/binpkgs/$(sed -n 's/^XBPS_ALT_REPOSITORY=//p' etc/conf)
 img=$(mktemp)

@@ -640,7 +640,7 @@ case "$LINUX_VERSION" in
         PACKAGE_LIST+=("$LINUX_VERSION")
         LINUX_VERSION="$(XBPS_ARCH=$TARGET_ARCH $XBPS_QUERY_CMD -r "$ROOTFS" ${XBPS_REPOSITORY:=-R} -x "$LINUX_VERSION" | grep 'linux[0-9._]\+')"
         ;;
-    linux-@(core2|sandy))
+    linux-@(sandy|ivy|tiger))
         PACKAGE_LIST+=("$LINUX_VERSION" linux-base)
         ;;
     linux-asahi)

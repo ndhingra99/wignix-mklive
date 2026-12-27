@@ -1,5 +1,5 @@
 # Source packages built in the i686 masterdir (build-multilib.sh).
-# Each one also yields its <pkg>-32bit package for x86_64_sandy; the
+# Each one also yields its <pkg>-32bit package for x86_64; the
 # -32bit names in pkglist.txt are what Steam needs at runtime.
 glibc
 gcc

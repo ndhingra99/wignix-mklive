@@ -4,8 +4,8 @@
 # after an upstream update. Output: "<pkgver> <lib.so.N>" per line.
 set -u
 W=$(cd "$(dirname "$0")" && pwd)
-R=$W/../wignix-packages/hostdir/binpkgs/sandy
-export XBPS_ARCH=x86_64_sandy
+R=$W/../wignix-packages/hostdir/binpkgs/x86_64
+export XBPS_ARCH=x86_64
 repos="--repository=$R --repository=$R/nonfree --repository=$R/multilib"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 xbps-query -i $repos -R -s '' | sed 's/^\[[^]]*\] //; s/ .*//' > "$T/pkgs"

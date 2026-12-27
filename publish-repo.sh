@@ -1,24 +1,22 @@
 #!/bin/bash
-# Publishes the sandy repository: stages the closures of pkglist.txt and
-# machines.txt with their source, signs the staged copy, and rsyncs it to
-# the server, where the machines read it as ssh://repo@wignix.net/sandy.
-# The build repository stays unsigned: signing it breaks later xbps-src
-# local installs.
+# Publishes the WigNix x86_64 repository: stages the closures of pkglist.txt
+# and of each machine's packages (machines/*.sh) with their source, signs the
+# staged copy, and rsyncs it to the server, where every WigNix x86_64 machine
+# reads it as ssh://repo@wignix.net/x86_64. The build repository stays
+# unsigned: signing it breaks later xbps-src local installs.
 #
-#   ./publish-repo.sh [<package list>...]
-# Each list given is published too, resolved on its own (the tiger branch's
-# pkglist.txt: its kernel cannot be installed beside linux-sandy).
+#   ./publish-repo.sh
 #
-# Needs keys/wignix-sandy-privkey.pem (the key the discs trust; created if
-# absent) and an SSH key the server's "publish" user accepts.
+# Needs keys/wignix-privkey.pem (the key the discs trust; created if absent)
+# and an SSH key the server's "publish" user accepts.
 set -euo pipefail
 W=$(cd "$(dirname "$0")" && pwd)
 VP=$W/../wignix-packages
-A=x86_64_sandy
-BRANCH=sandy
-REPO=$VP/hostdir/binpkgs/sandy
+A=x86_64
+BRANCH=x86_64
+REPO=$VP/hostdir/binpkgs/x86_64
 STAGE=$W/repo-publish/$BRANCH
-KEY=$W/keys/wignix-sandy-privkey.pem
+KEY=$W/keys/wignix-privkey.pem
 DEST=${WIGNIX_PUBLISH:-publish@wignix.net}:$BRANCH/
 SUBS=("" nonfree multilib multilib/nonfree)
 
@@ -43,17 +41,11 @@ for sub in "${SUBS[@]}"; do
 done
 xbps-install -S -n -y -r "$root" "${R[@]}" base-system "${PKGS[@]}" \
     | awk '{print $1}' > "$root/closure"
-# Machine packages conflict with each other: one transaction each.
-while read -r machine; do
-    xbps-install -n -y -r "$root" "${R[@]}" "$machine" \
-        | awk '{print $1}' >> "$root/closure"
-done < <(grep -vE '^\s*(#|$)' "$W/machines.txt")
-# An extra list may bring its own kernel (linux-tiger). base-system wants
-# "linux", which is linux-sandy and conflicts with it, so ignore that here.
-mkdir -p "$root/xbps.d"; echo ignorepkg=linux > "$root/xbps.d/ignore.conf"
-for list in "$@"; do
-    mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$list")
-    xbps-install -n -y -r "$root" -C "$root/xbps.d" "${R[@]}" base-system "${EXTRA[@]}" \
+# The machines' kernels conflict with each other: one transaction each, with
+# base-system, the shared list and that machine's own packages.
+for m in "$W"/machines/*.sh; do
+    read -ra MP < <(. "$m"; echo $MACHINE_PKG $PKGS)
+    xbps-install -n -y -r "$root" "${R[@]}" base-system "${PKGS[@]}" "${MP[@]}" \
         | awk '{print $1}' >> "$root/closure"
 done
 sort -u -o "$root/closure" "$root/closure"
@@ -78,7 +70,7 @@ while read -r pv; do
     base=$(basename "$(readlink -f "$t")")
     tmpl=$VP/srcpkgs/$base/template
     grep -q '^restricted=yes' "$tmpl" && continue
-    # Some templates set distfiles inside a case (linux-sandy).
+    # Some templates set distfiles inside a case (the kernels).
     grep -qE '^[[:space:]]*distfiles\+?=' "$tmpl" || continue
     d=$VP/hostdir/sources/$base-$ver
     [ -d "$d" ] || { missing+=("$base-$ver"); continue; }
