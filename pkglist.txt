@@ -1,4 +1,4 @@
-# Top-level packages from the W520 list (sandy.txt); dependencies follow from these.
+# Top-level packages for the Mac Pro 6,1 (ivy); dependencies follow from these.
 ImageMagick
 WindowMaker
 age
@@ -92,8 +92,6 @@ libunwind-devel
 libva-utils
 libxkbregistry
 linux-firmware-amd
-linux-firmware-intel
-linux-firmware-nvidia
 lm_sensors
 lsof
 mbedtls2
@@ -101,12 +99,9 @@ memtest_vulkan
 mesa-ati-dri
 mesa-demos
 amdgpu_top
-mesa-nouveau-dri
-# Vulkan: radv for the Mac Pro 2013 FirePros, NVK for whatever nouveau
-# supports, lavapipe as the software fallback.
+# Vulkan: radv for the FirePros, lavapipe as the software fallback.
 mesa-dri
 mesa-vulkan-radeon
-mesa-vulkan-nouveau
 mesa-vulkan-lavapipe
 vulkan-loader
 Vulkan-Tools
@@ -127,7 +122,6 @@ libva-32bit
 libvdpau-32bit
 mesa-dri-32bit
 mesa-vulkan-radeon-32bit
-mesa-vulkan-nouveau-32bit
 mesa-vulkan-lavapipe-32bit
 vulkan-loader-32bit
 libX11-32bit
@@ -205,7 +199,6 @@ strace
 perf
 terminus-font
 tigervnc
-tlp
 tmux
 unar
 unbound-devel
@@ -217,7 +210,6 @@ wget
 wireguard
 wireplumber
 wmaker-desktop
-wmbatteries
 wmclock
 wmix
 wmmon
@@ -232,12 +224,12 @@ zeromq-devel
 zimg
 zip
 zramen
-sandy-sysctl
+ivy-sysctl
 wignix-installer
 xfsprogs
 usbmuxd
 libimobiledevice
-# --- Vulkan / shader development (requested for the W520 and Mac Pro) ---
+# --- Vulkan / shader development  ---
 SPIRV-Headers
 Vulkan-Headers
 vulkan-loader-devel
@@ -262,19 +254,16 @@ xrandr
 # VNC mirror of the display, localhost only, service off by default.
 wignix-vnc
 xpra
-wignix-fan
 wignix-enroll
 arandr
 libdockapp
 libdockapp-devel
-tp_smapi-modules
 apfs-modules
 wmbio
 wmeyes
 wmfortune
 wmtrash
 wmwebcam
-wmbattery
 wmtime
 wmtimer
 wmsun

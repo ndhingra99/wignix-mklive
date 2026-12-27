@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds the 32-bit (multilib) packages Steam needs, the sources in multilib.txt.
 # Uses a native i686 masterdir (xbps-src re-execs itself under linux32). Every
-# package built there also yields <pkg>-32bit labelled x86_64_sandy, landing in
-# hostdir/binpkgs/sandy/multilib. A rerun rebuilds every package in the list;
+# package built there also yields <pkg>-32bit labelled x86_64_ivy, landing in
+# hostdir/binpkgs/ivy/multilib. A rerun rebuilds every package in the list;
 # retry a single failure with `./xbps-src -A i686 -j "$jobs" pkg <name>` instead.
 # Failures go to logs/build-multilib.failed.
 #   ./build-multilib.sh > logs/build-multilib.log 2>&1

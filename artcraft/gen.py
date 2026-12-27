@@ -38,8 +38,8 @@ revision=1
 """
 OPT = """nocross=yes
 
-# Full-strength release build for the Sandy Bridge baseline: the arch profile
-# already passes -C target-cpu=sandybridge; fat LTO and one codegen unit on top
+# Full-strength release build for the Ivy Bridge baseline: the arch profile
+# already passes -C target-cpu=ivybridge; fat LTO and one codegen unit on top
 # of the workspace's thin-LTO profile. panic stays unwind (the apps rely on it).
 export CARGO_PROFILE_RELEASE_LTO=fat
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1

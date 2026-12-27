@@ -8,12 +8,12 @@
 #   ./rebuild-chroot.sh > logs/rebuild-chroot.log 2>&1
 set -eu
 W=$(cd "$(dirname "$0")" && pwd)
-label=x86_64_sandy
+label=x86_64_ivy
 mkdir -p "$W/logs"
 stamp=$W/logs/rebuild-chroot.done
 touch "$stamp"
 cd "$W/../wignix-packages"
-repo=$PWD/hostdir/binpkgs/sandy
+repo=$PWD/hostdir/binpkgs/ivy
 
 # Source packages of everything in the repository.
 sources() {

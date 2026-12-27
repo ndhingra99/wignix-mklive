@@ -7,8 +7,8 @@ L=$W/logs/artcraft
 mkdir -p "$L"
 cd "$W/../wignix-packages" || exit 1
 for p in "$@"; do
-	./xbps-src -A x86_64_sandy clean $p >/dev/null 2>&1
-	if ./xbps-src -A x86_64_sandy -j 16 pkg $p > "$L/$p.log" 2>&1; then
+	./xbps-src -A x86_64_ivy clean $p >/dev/null 2>&1
+	if ./xbps-src -A x86_64_ivy -j 16 pkg $p > "$L/$p.log" 2>&1; then
 		echo "$p OK" >> "$L/status.txt"
 	else
 		echo "$p FAIL" >> "$L/status.txt"

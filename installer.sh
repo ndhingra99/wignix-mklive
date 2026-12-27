@@ -1507,21 +1507,9 @@ could be installed. Check $LOG." ${MSGBOXSIZE}
 
 install_machine_package() {
     local _pkg= _repo=
-    case "$(cat /sys/class/dmi/id/product_version /sys/class/dmi/id/product_name 2>/dev/null)" in
-        *"ThinkPad T60"*) _pkg=t60-modifications ;;
-        *"ThinkPad W520"*) _pkg=w520-modifications ;;
-        *"MacPro6,1"*) _pkg=macpro2013-modifications ;;
-    esac
-    # Mac Pro 6,1 without a usable DMI string: Apple SMC present and a Xeon E5 v2.
-    if [ -z "$_pkg" ] && [ -d /sys/devices/platform/applesmc.768 ] &&
-       grep -qE 'Xeon.*E5-[0-9]{4} v2' /proc/cpuinfo; then
-        _pkg=macpro2013-modifications
-    fi
-    # Kernel lockdown (integrity) everywhere but the Mac Pro, whose boot-time
+    # This disc is for the Mac Pro 6,1 only. No kernel lockdown: its boot-time
     # BD_PROCHOT fix needs MSR writes.
-    if [ "$_pkg" != macpro2013-modifications ] && [ -f $TARGETDIR/etc/default/grub ]; then
-        sed -i -e 's|^GRUB_CMDLINE_LINUX_DEFAULT="|&lockdown=integrity |' $TARGETDIR/etc/default/grub
-    fi
+    _pkg=macpro2013-modifications
     [ -n "$_pkg" ] || return 0
     if [ -d /run/initramfs/live/repo ]; then
         _repo="--repository=/run/initramfs/live/repo"

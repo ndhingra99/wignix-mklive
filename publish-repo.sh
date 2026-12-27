@@ -1,24 +1,24 @@
 #!/bin/bash
-# Publishes the sandy repository: stages the closures of pkglist.txt and
+# Publishes the ivy repository: stages the closures of pkglist.txt and
 # machines.txt with their source, signs the staged copy, and rsyncs it to
-# the server, where the machines read it as ssh://repo@wignix.net/sandy.
+# the server, where the machines read it as ssh://repo@wignix.net/ivy.
 # The build repository stays unsigned: signing it breaks later xbps-src
 # local installs.
 #
 #   ./publish-repo.sh [<package list>...]
 # Each list given is published too, resolved on its own (the tiger branch's
-# pkglist.txt: its kernel cannot be installed beside linux-sandy).
+# pkglist.txt: its kernel cannot be installed beside linux-ivy).
 #
-# Needs keys/wignix-sandy-privkey.pem (the key the discs trust; created if
+# Needs keys/wignix-ivy-privkey.pem (the key the discs trust; created if
 # absent) and an SSH key the server's "publish" user accepts.
 set -euo pipefail
 W=$(cd "$(dirname "$0")" && pwd)
 VP=$W/../wignix-packages
-A=x86_64_sandy
-BRANCH=sandy
-REPO=$VP/hostdir/binpkgs/sandy
+A=x86_64_ivy
+BRANCH=ivy
+REPO=$VP/hostdir/binpkgs/ivy
 STAGE=$W/repo-publish/$BRANCH
-KEY=$W/keys/wignix-sandy-privkey.pem
+KEY=$W/keys/wignix-ivy-privkey.pem
 DEST=${WIGNIX_PUBLISH:-publish@wignix.net}:$BRANCH/
 SUBS=("" nonfree multilib multilib/nonfree)
 
@@ -49,7 +49,7 @@ while read -r machine; do
         | awk '{print $1}' >> "$root/closure"
 done < <(grep -vE '^\s*(#|$)' "$W/machines.txt")
 # An extra list may bring its own kernel (linux-tiger). base-system wants
-# "linux", which is linux-sandy and conflicts with it, so ignore that here.
+# "linux", which is linux-ivy and conflicts with it, so ignore that here.
 mkdir -p "$root/xbps.d"; echo ignorepkg=linux > "$root/xbps.d/ignore.conf"
 for list in "$@"; do
     mapfile -t EXTRA < <(grep -vE '^\s*(#|$)' "$list")
@@ -78,7 +78,7 @@ while read -r pv; do
     base=$(basename "$(readlink -f "$t")")
     tmpl=$VP/srcpkgs/$base/template
     grep -q '^restricted=yes' "$tmpl" && continue
-    # Some templates set distfiles inside a case (linux-sandy).
+    # Some templates set distfiles inside a case (linux-ivy).
     grep -qE '^[[:space:]]*distfiles\+?=' "$tmpl" || continue
     d=$VP/hostdir/sources/$base-$ver
     [ -d "$d" ] || { missing+=("$base-$ver"); continue; }

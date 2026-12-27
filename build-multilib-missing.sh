@@ -14,7 +14,7 @@ jobs=${JOBS:-$((n > 1 ? n - 1 : 1))}
 failed=$W/logs/build-multilib-missing.failed
 : > "$failed"
 cd "$W/../wignix-packages" || exit 1
-repo=hostdir/binpkgs/sandy
+repo=hostdir/binpkgs/ivy
 missing() {
 	local root pk p
 	root=$(mktemp -d)
@@ -22,10 +22,10 @@ missing() {
 	# A requested package that is absent from the pool aborts the dry run
 	# before any MISSING line is printed, so those are listed first.
 	for p in $pk; do
-		XBPS_ARCH=x86_64_sandy xbps-query -i --repository=$repo --repository=$repo/multilib \
+		XBPS_ARCH=x86_64_ivy xbps-query -i --repository=$repo --repository=$repo/multilib \
 			--repository=$repo/nonfree "$p" >/dev/null 2>&1 || echo "$p"
 	done | sort -u
-	XBPS_ARCH=x86_64_sandy xbps-install -n -r "$root" --repository=$repo \
+	XBPS_ARCH=x86_64_ivy xbps-install -n -r "$root" --repository=$repo \
 		--repository=$repo/multilib --repository=$repo/nonfree $pk 2>&1 |
 		sed -n 's/^.*MISSING: \([^<>=]*\).*/\1/p' | sort -u
 	rm -rf "$root"
@@ -54,10 +54,10 @@ done
 # Native packages that could not build before the 32-bit set existed.
 for p in $(grep -vE '^\s*(#|$)' "$W/after-multilib.txt"); do
 	echo "=== multilib: native $p $(date +%H:%M:%S)"
-	if ! nice -n 10 ./xbps-src -A x86_64_sandy -j "$jobs" pkg "$p"; then
+	if ! nice -n 10 ./xbps-src -A x86_64_ivy -j "$jobs" pkg "$p"; then
 		echo "$p" >> "$failed"
 		echo "=== multilib: FAILED $p"
-		./xbps-src -A x86_64_sandy clean "$p" >/dev/null 2>&1
+		./xbps-src -A x86_64_ivy clean "$p" >/dev/null 2>&1
 	fi
 done
 echo "=== multilib: done $(date +%H:%M:%S), $(wc -l < "$failed") failed, still missing: $(missing | tr '\n' ' ')"
