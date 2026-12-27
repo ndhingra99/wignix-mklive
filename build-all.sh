@@ -15,7 +15,7 @@ failed=$W/logs/build-all.failed
 : > "$failed"
 clean() { grep -vE '^\s*(#|$)' "$1"; }
 cd "$W/../wignix-packages" || exit 1
-first="linux-sandy broadcom-wl tp_smapi-modules smi2021-modules apfs-modules sandy-sysctl
+first="linux-sandy tp_smapi-modules smi2021-modules sandy-sysctl
  wignix-installer dialog cryptsetup lvm2 mdadm dosfstools mtools syslinux grub grub-x86_64-efi
  grub-i386-efi memtest86+ binutils xz device-mapper dhclient dracut-network openresolv
  jq zstd"
@@ -29,7 +29,9 @@ for p in $first $rest $browsers; do
 	if ! nice -n 10 ./xbps-src -A "$label" -j "$jobs" pkg "$p"; then
 		echo "$p" >> "$failed"
 		echo "=== build: FAILED $p"
-		./xbps-src -A "$label" clean "$p" >/dev/null 2>&1
 	fi
+	# Leave nothing behind in the chroot.
+	./xbps-src -A "$label" remove-autodeps >/dev/null 2>&1
+	./xbps-src -A "$label" clean >/dev/null 2>&1
 done
 echo "=== build: done $(date +%H:%M:%S), $(wc -l < "$failed") failed"

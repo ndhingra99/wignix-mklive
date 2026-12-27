@@ -4,7 +4,7 @@
 #   ./kernel-update.sh --check    print current and available versions only
 set -euo pipefail
 W=$(cd "$(dirname "$0")" && pwd)
-PKG=linux-sandy ARCH=x86_64_sandy CHANNEL=stable QEMU_CPU=SandyBridge QEMU_MACHINE=q35 EXTRA_MODULES="broadcom-wl tp_smapi-modules smi2021-modules apfs-modules"
+PKG=linux-sandy ARCH=x86_64_sandy CHANNEL=stable QEMU_CPU=SandyBridge QEMU_MACHINE=q35 EXTRA_MODULES="tp_smapi-modules smi2021-modules"
 P=$W/../wignix-packages
 T=$P/srcpkgs/$PKG/template
 cur=$(sed -n 's/^version=//p' "$T")

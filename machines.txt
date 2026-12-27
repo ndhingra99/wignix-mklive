@@ -1,3 +1,2 @@
-# One per machine, installed by void-installer from DMI, never together.
+# The one machine this tree is for; void-installer installs it.
 w520-modifications
-macpro2013-modifications

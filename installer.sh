@@ -1507,19 +1507,9 @@ could be installed. Check $LOG." ${MSGBOXSIZE}
 
 install_machine_package() {
     local _pkg= _repo=
-    case "$(cat /sys/class/dmi/id/product_version /sys/class/dmi/id/product_name 2>/dev/null)" in
-        *"ThinkPad T60"*) _pkg=t60-modifications ;;
-        *"ThinkPad W520"*) _pkg=w520-modifications ;;
-        *"MacPro6,1"*) _pkg=macpro2013-modifications ;;
-    esac
-    # Mac Pro 6,1 without a usable DMI string: Apple SMC present and a Xeon E5 v2.
-    if [ -z "$_pkg" ] && [ -d /sys/devices/platform/applesmc.768 ] &&
-       grep -qE 'Xeon.*E5-[0-9]{4} v2' /proc/cpuinfo; then
-        _pkg=macpro2013-modifications
-    fi
-    # Kernel lockdown (integrity) everywhere but the Mac Pro, whose boot-time
-    # BD_PROCHOT fix needs MSR writes.
-    if [ "$_pkg" != macpro2013-modifications ] && [ -f $TARGETDIR/etc/default/grub ]; then
+    # This disc is for the ThinkPad W520 only. Kernel lockdown (integrity) on.
+    _pkg=w520-modifications
+    if [ -f $TARGETDIR/etc/default/grub ]; then
         sed -i -e 's|^GRUB_CMDLINE_LINUX_DEFAULT="|&lockdown=integrity |' $TARGETDIR/etc/default/grub
     fi
     [ -n "$_pkg" ] || return 0
@@ -1548,76 +1538,6 @@ install_b43_firmware() {
         DIALOG --msgbox "${BOLD}${RED}WARNING:${RESET} could not download the Broadcom Wi-Fi firmware.\n
 Connect to Ethernet and run b43-firmware-install after the first boot." ${MSGBOXSIZE}
     fi
-}
-
-# Mac Pro 6,1: DMI string, or (when DMI is useless) Apple SMC plus a Xeon E5 v2.
-is_macpro2013() {
-    case "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" in
-        *MacPro6,1*) return 0 ;;
-    esac
-    [ -d /sys/devices/platform/applesmc.768 ] &&
-        grep -qE 'Xeon.*E5-[0-9]{4} v2' /proc/cpuinfo
-}
-
-# Five-minute memtest_vulkan run per FirePro, one GPU at a time, with the die
-# temperature watched; 90 C stops the run and means the thermal paste is due.
-# memtest_vulkan labels discrete GPUs 1..N ordered by descending PCI bus, so the
-# label for each sysfs device follows from the same ordering.
-menu_gputest() {
-    local _dev _devs _label=1 _hwmon _temp _max _start _elapsed _pid _status _report=
-    local _log=/tmp/gputest.log _limit=330
-    if ! command -v memtest_vulkan >/dev/null; then
-        DIALOG --msgbox "memtest_vulkan is not on this disc." ${MSGBOXSIZE}
-        return
-    fi
-    _devs=$(for _dev in /sys/bus/pci/devices/*; do
-        grep -q '^0x1002$' $_dev/vendor 2>/dev/null && grep -q '^0x03' $_dev/class 2>/dev/null &&
-            echo "${_dev##*/}"
-    done | sort -t: -k2,2r)
-    if [ -z "$_devs" ]; then
-        DIALOG --msgbox "No AMD GPU is bound to amdgpu on this machine." ${MSGBOXSIZE}
-        return
-    fi
-    DIALOG --yesno "${BOLD}Mac Pro GPU memory test${RESET}\n\n
-Each GPU is tested for five minutes with memtest_vulkan, one at a time, while its \
-temperature is watched. A GPU that reaches 90 C stops its test.\n\n
-${BOLD}Start the test?${RESET}" 12 70 || return
-    for _dev in $_devs; do
-        _hwmon=$(ls -d /sys/bus/pci/devices/$_dev/hwmon/hwmon* 2>/dev/null | head -1)
-        _status=pass
-        _max=0
-        : > $_log
-        timeout -s INT $_limit memtest_vulkan $_label >$_log 2>&1 &
-        _pid=$!
-        _start=$(date +%s)
-        while kill -0 $_pid 2>/dev/null; do
-            sleep 2
-            _elapsed=$(( $(date +%s) - _start ))
-            _temp=$(cat $_hwmon/temp1_input 2>/dev/null || echo 0)
-            _temp=$(( _temp / 1000 ))
-            [ $_temp -gt $_max ] && _max=$_temp
-            if [ $_temp -ge 90 ]; then
-                kill -INT $_pid 2>/dev/null
-                _status=hot
-                break
-            fi
-            DIALOG --infobox "Testing GPU $_label ($_dev): ${_elapsed}s of 300s, ${_temp} C (max ${_max} C)" 5 70
-        done
-        wait $_pid 2>/dev/null
-        if [ $_status = pass ]; then
-            grep -q 'Error found' $_log && _status=fail
-            grep -q 'Runtime error' $_log && _status=abort
-        fi
-        case $_status in
-            pass) _report+="GPU $_label ($_dev): no errors in five minutes, max ${_max} C\n" ;;
-            fail) _report+="GPU $_label ($_dev): MEMORY ERRORS FOUND, this GPU is bad (max ${_max} C)\n" ;;
-            abort) _report+="GPU $_label ($_dev): the driver lost the device mid-test, treat this GPU as bad\n" ;;
-            hot) _report+="GPU $_label ($_dev): reached 90 C after ${_elapsed}s, test stopped. \
-Service the thermal paste on this GPU before relying on it.\n" ;;
-        esac
-        _label=$((_label + 1))
-    done
-    DIALOG --msgbox "${BOLD}GPU test results${RESET}\n\n${_report}\nFull output: $_log" 16 76
 }
 
 menu_services() {
@@ -1879,12 +1799,8 @@ Do you want to reboot the system?" ${YESNOSIZE}
 
 menu() {
     local AFTER_HOSTNAME
-    local -a _gpu=()
     if [ -z "$DEFITEM" ]; then
         DEFITEM="Keyboard"
-    fi
-    if is_macpro2013; then
-        _gpu=("GPUTest" "Test the Mac Pro GPUs (5 min each)")
     fi
 
     if xbps-uhelper arch | grep -qe '-musl$'; then
@@ -1903,7 +1819,6 @@ menu() {
             "Partition" "Partition disk(s)" \
             "Filesystems" "Configure filesystems and mount points" \
             "Encryption" "Encrypt every file system except /boot" \
-            "${_gpu[@]}" \
             "Install" "Start installation with saved settings" \
             "Exit" "Exit installation"
     else
@@ -1923,7 +1838,6 @@ menu() {
             "Partition" "Partition disk(s)" \
             "Filesystems" "Configure filesystems and mount points" \
             "Encryption" "Encrypt every file system except /boot" \
-            "${_gpu[@]}" \
             "Install" "Start installation with saved settings" \
             "Exit" "Exit installation"
     fi
@@ -1951,7 +1865,6 @@ menu() {
         "Partition") menu_partitions && [ -n "$PARTITIONS_DONE" ] && DEFITEM="Filesystems";;
         "Filesystems") menu_filesystems && [ -n "$FILESYSTEMS_DONE" ] && DEFITEM="Encryption";;
         "Encryption") menu_encryption && DEFITEM="Install";;
-        "GPUTest") menu_gputest;;
         "Install") menu_install;;
         "Exit") DIE;;
         *) DIALOG --yesno "Abort Installation?" ${YESNOSIZE} && DIE

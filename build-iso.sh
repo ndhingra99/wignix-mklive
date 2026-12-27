@@ -26,10 +26,8 @@ compgen -G "$W/keys/*.plist" >/dev/null ||
 clean() { grep -vE '^\s*(#|$)' "$1"; }
 PKGS=$(clean "$W/pkglist.txt" | grep -vxFf <(clean "$W/iso-drop.txt"; echo :) | tr '\n' ' ')
 
-# Live kernel cmdline. The Mac Pro 6,1 needs its FirePros on amdgpu (radv for the
-# installer's GPU test), VT-d off and the PCI reset register; the installed
-# system gets the same from macpro2013-modifications.
-LIVE_CMDLINE="radeon.si_support=0 amdgpu.si_support=1 amdgpu.gpu_recovery=1 intel_iommu=off reboot=pci"
+# Live kernel cmdline: nothing extra for the W520.
+LIVE_CMDLINE=""
 
 export ISO_ARCH=$A
 export ISO_LIMIT=4700000000
