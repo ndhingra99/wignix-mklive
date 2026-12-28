@@ -7,7 +7,9 @@
 #     with -march=x86-64-v2 (toolchain first), then the chroot recreated
 #     from the rebuilt packages.
 # Needs on the host (xbps-install them first): file binutils findutils make
-# gawk bash sed gcc gcc-ada perl bsdtar gzip patch util-linux pkg-config.
+# gawk bash sed gcc gcc-ada perl bsdtar gzip patch util-linux pkg-config, and
+# the toolchain's own build tools: base-devel (bison, flex, gettext, texinfo,
+# autotools) python3 gperf help2man.
 #   ./bootstrap-chroot.sh > logs/bootstrap-chroot.log 2>&1
 set -eu
 W=$(cd "$(dirname "$0")" && pwd)

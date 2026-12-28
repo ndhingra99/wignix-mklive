@@ -28,7 +28,8 @@ One package tree builds every WigNix x86_64 machine; one repository
 
 ```
 sudo xbps-install -S file binutils findutils make gawk bash sed gcc gcc-ada \
-    perl bsdtar gzip patch util-linux pkg-config      # host tools, once
+    perl bsdtar gzip patch util-linux pkg-config base-devel python3 gperf \
+    help2man                                          # host tools, once
 cd wignix-mklive
 mkdir -p logs
 ./bootstrap-chroot.sh > logs/bootstrap-chroot.log 2>&1        # once
