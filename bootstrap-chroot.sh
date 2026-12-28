@@ -22,5 +22,5 @@ if [ ! -s masterdir-x86_64/.xbps_chroot_init ]; then
 	echo "=== 1. bootstrap from source $(date +%H:%M:%S)"
 	nice -n 10 ./xbps-src -A x86_64 bootstrap
 fi
-echo "=== 2. rebuild for Sandy Bridge $(date +%H:%M:%S)"
+echo "=== 2. rebuild for x86-64-v2 $(date +%H:%M:%S)"
 "$W/rebuild-chroot.sh"
