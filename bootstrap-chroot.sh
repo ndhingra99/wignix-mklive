@@ -9,7 +9,10 @@
 # Needs on the host (xbps-install them first): file binutils findutils make
 # gawk bash sed gcc gcc-ada perl bsdtar gzip patch util-linux pkg-config, and
 # the toolchain's own build tools: base-devel (bison, flex, gettext, texinfo,
-# autotools) python3 gperf help2man.
+# autotools) python3 gperf help2man, and the libraries they compile against:
+# zlib-devel libzstd-devel gmp-devel mpfr-devel libmpc-devel acl-devel
+# libcap-devel openssl-devel libarchive-devel bzip2-devel liblzma-devel
+# liblz4-devel ncurses-devel libseccomp-devel.
 #   ./bootstrap-chroot.sh > logs/bootstrap-chroot.log 2>&1
 set -eu
 W=$(cd "$(dirname "$0")" && pwd)
