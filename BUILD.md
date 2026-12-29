@@ -24,6 +24,8 @@ One package tree builds every WigNix x86_64 machine; one repository
 
 `wignix-packages/hostdir/keys/module-signing.pem` (the key that signs the kernels' modules) and `wignix-mklive/keys/` (the repository signing key) are not in git.
 
+On an Apple Silicon Mac (an x86_64 Void userland under Rosetta, in a Linux VM), see `BUILD-ON-MAC.md`: it is how the WigNix build machine is set up, from an empty Mac to the publish.
+
 ## Steps
 
 ```

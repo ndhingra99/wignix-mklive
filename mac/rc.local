@@ -1,0 +1,11 @@
+#!/bin/sh
+# Rosetta for Linux runs x86_64 programs (the WigNix x86_64 build userland).
+mountpoint -q /mnt/rosetta || mount /mnt/rosetta
+mountpoint -q /proc/sys/fs/binfmt_misc || mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc
+[ -e /proc/sys/fs/binfmt_misc/rosetta ] || printf "%s" ":rosetta:M::\\x7fELF\\x02\\x01\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x02\\x00\\x3e\\x00:\\xff\\xff\\xff\\xff\\xff\\xfe\\xfe\\x00\\xff\\xff\\xff\\xff\\xff\\xff\\xff\\xff\\xfe\\xff\\xff\\xff:/mnt/rosetta/rosetta:CF" > /proc/sys/fs/binfmt_misc/register
+# qemu-user (aarch64, static) runs 32-bit x86 programs, which Rosetta does
+# not: the i586 tree's build steps and the x86_64 tree's i686 (Steam) chroot.
+for m in i386:03 i486:06; do
+	n=${m%:*} e=${m#*:}
+	[ -e /proc/sys/fs/binfmt_misc/qemu-$n ] || printf '%s' ":qemu-$n:M::\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x$e\x00:\xff\xff\xff\xff\xff\xfe\xfe\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/usr/bin/qemu-i386:CF" > /proc/sys/fs/binfmt_misc/register
+done

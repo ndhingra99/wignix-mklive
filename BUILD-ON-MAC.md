@@ -1,0 +1,250 @@
+# Building all of WigNix on an Apple Silicon Mac, from scratch
+
+This builds every WigNix tree on one Apple Silicon Mac and publishes everything from it:
+
+- the x86_64 tree: one repository for the ThinkPad W520, the Mac Pro 6,1 and the ThinkPad X1 Nano, with a disc for each;
+- the i586 tree: the ThinkPad 770 and its disk image;
+- the website.
+
+It is how the WigNix build machine (a Mac Studio, M1 Max) is set up. Nothing in it depends on files outside the GitHub repositories, apart from the two signing keys (step 9).
+
+`BUILD.md` describes the build itself; this file adds how to get an x86_64 build machine on an ARM Mac.
+
+## How it works
+
+- **The VM:** a Linux VM can only be ARM (aarch64) on Apple Silicon, so the VM is Void Linux aarch64.
+- **The build userland:** an x86_64 Void userland in `/x86` inside it, run through **Rosetta for Linux**. To xbps-src it is an ordinary x86_64 machine: no cross compilers and no emulator for 64-bit code.
+- **32-bit x86 code:** Rosetta does not run it, so the VM's own `qemu-user` does (emulated, so slower). That covers the i586 tree's build steps and the x86_64 tree's i686 chroot, which builds the 32-bit set for Steam.
+- **The `x86` command** enters the userland. It uses `bwrap` (pivot_root) rather than chroot, because the kernel refuses new user namespaces inside a chroot, and xbps-src builds in user namespaces.
+
+The helper files are in `mac/` beside this file: `x86`, `rc.local`, `build-chain.sh` and `i586-first.sh`.
+
+Sizes:
+
+| | minimum | what WigNix uses |
+|---|---|---|
+| CPU | — | 8 virtual CPUs (one per performance core; more than the chip's physical cores makes VMs slower) |
+| Memory | — | 24 GB plus an 8 GB swap file |
+| Disk | — | 300 GB (a full build of every tree peaks around 200 GB) |
+
+## 1. The VM
+
+In UTM:
+
+1. Create a VM: Virtualize, then Linux, then **Use Apple Virtualization**, then **Enable Rosetta**.
+2. Give it the CPU, memory and disk above.
+3. Boot Void's aarch64 glibc live ISO.
+
+## 2. Install Void aarch64
+
+Log in to the live system as root, password `voidlinux`, then:
+
+```
+D=/dev/vda R=https://repo-default.voidlinux.org/current/aarch64
+sfdisk --wipe always $D <<P
+label: gpt
+size=512MiB, type=uefi, name=efi
+type=linux, name=root
+P
+mkfs.vfat -F32 -n EFI ${D}1 && mkfs.ext4 -L void ${D}2
+mount ${D}2 /mnt && mkdir -p /mnt/boot/efi /mnt/var/db/xbps/keys && mount ${D}1 /mnt/boot/efi
+cp -a /var/db/xbps/keys/. /mnt/var/db/xbps/keys/
+XBPS_ARCH=aarch64 xbps-install -Sy -r /mnt -R $R base-system linux grub-arm64-efi openssh dhcpcd sudo
+```
+
+Write `/mnt/etc/fstab` with the two partitions' UUIDs (`blkid`), and set `/mnt/etc/hostname`. Then, in `xchroot /mnt`:
+
+- **Locale:** `en_US.UTF-8` in `/etc/default/libc-locales`, then `xbps-reconfigure -f glibc-locales`.
+- **Timezone:** the `/etc/localtime` link.
+- **Users:**
+  - `passwd` (root);
+  - `useradd -m -G wheel dev`, then `passwd dev`;
+  - `%wheel ALL=(ALL:ALL) ALL` in `/etc/sudoers.d/wheel`.
+- **Services:** `ln -s /etc/sv/sshd /etc/sv/dhcpcd /etc/runit/runsvdir/default/`.
+- **Boot loader:**
+  - `grub-install --target=arm64-efi --efi-directory=/boot/efi --bootloader-id=void`;
+  - again with `--removable` (the Apple Virtualization firmware may not keep boot entries);
+  - then `xbps-reconfigure -fa`.
+
+Remove the ISO from the VM in UTM, then reboot.
+
+## 3. Swap, Rosetta and qemu-user (on the VM, as root)
+
+```
+fallocate -l 8G /swapfile && chmod 600 /swapfile && mkswap /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+mkdir -p /mnt/rosetta
+echo 'rosetta /mnt/rosetta virtiofs ro,nofail 0 0' >> /etc/fstab
+xbps-install -S qemu-user-static xtools-minimal bubblewrap tmux
+install -m755 mac/rc.local /etc/rc.local && sh /etc/rc.local
+```
+
+`rc.local` runs at every boot. It mounts Rosetta (UTM shares it with the tag `rosetta`) and registers two interpreters with `binfmt_misc`, both with flags `CF`, so they also work inside chroots and namespaces:
+
+| interpreter | runs |
+|---|---|
+| `/mnt/rosetta/rosetta` | x86_64 programs |
+| `/usr/bin/qemu-i386` | 32-bit x86 programs (i386, i486) |
+
+Check: `cat /proc/sys/fs/binfmt_misc/rosetta /proc/sys/fs/binfmt_misc/qemu-i386` (both say `enabled`).
+
+## 4. The x86_64 userland
+
+```
+mkdir -p /x86/var/db/xbps/keys && cp -a /var/db/xbps/keys/. /x86/var/db/xbps/keys/
+XBPS_ARCH=x86_64 xbps-install -Sy -r /x86 -R https://repo-default.voidlinux.org/current base-voidstrap bash
+cp /etc/resolv.conf /x86/etc/
+xchroot /x86 xbps-reconfigure -a
+xchroot /x86 useradd -m -u 1000 dev
+install -m755 mac/x86 /usr/local/bin/x86
+```
+
+The package scripts fail during the first install: Rosetta needs `/proc`, and a bare `-r` install has none. `xchroot` mounts it, and `xbps-reconfigure -a` finishes them.
+
+`x86` runs a shell in the userland (or `x86 <command>`). Use `sudo x86 …` for root. `/home` is shared, so `~/wignix` and `~/.ssh` are the same inside and out. It also sets `LANG=C.UTF-8` when no locale is set; xbps cannot package file names such as `Főtanúsítvány.crt` without one.
+
+Check: `x86 uname -m` says `x86_64`.
+
+## 5. Host tools in the userland
+
+```
+sudo x86 xbps-install -Sy file binutils findutils make gawk bash sed gcc gcc-ada \
+    perl bsdtar gzip patch util-linux pkg-config git rsync curl openssh xz zstd \
+    squashfs-tools xorriso mtools dosfstools openssl xtools-minimal \
+    base-devel python3 gperf help2man \
+    zlib-devel libzstd-devel gmp-devel mpfr-devel libmpc-devel acl-devel \
+    libcap-devel openssl-devel libarchive-devel bzip2-devel liblzma-devel \
+    liblz4-devel ncurses-devel libseccomp-devel
+```
+
+The from-source bootstrap compiles glibc, binutils and gcc with these. That includes the libraries they compile against (the `-devel` packages), not just the tools.
+
+## 6. The trees
+
+Inside `x86`, as `dev`, with an SSH key GitHub accepts in `~/.ssh`:
+
+```
+mkdir -p ~/wignix/x86_64 ~/wignix/i586 && cd ~/wignix/x86_64
+for r in packages mklive installer menubar windowmaker record utilities; do
+    git clone -b x86_64 git@github.com:ndhingra99/wignix-$r.git; done
+cd ~/wignix/i586
+for r in packages mklive kernel dmenu dwm st slstatus sylpheed remote-desktop utilities; do
+    git clone -b i586 git@github.com:ndhingra99/wignix-$r.git; done
+cd ~/wignix && git clone -b x86_64 git@github.com:ndhingra99/wignix-website.git
+cp ~/wignix/x86_64/wignix-mklive/mac/build-chain.sh ~/wignix/x86_64/wignix-mklive/mac/i586-first.sh ~/
+```
+
+Only `wignix-packages` and `wignix-mklive` are needed to build each tree. The others are the sources some packages are made from (`--depth 1` is enough for `wignix-kernel`).
+
+## 7. The x86_64 build chroot, from source
+
+```
+cd ~/wignix/x86_64/wignix-mklive && mkdir -p logs
+./bootstrap-chroot.sh > logs/bootstrap-chroot.log 2>&1
+```
+
+1. `xbps-src bootstrap` builds base-chroot with the userland's own compiler.
+2. `rebuild-chroot.sh` rebuilds all of it inside that chroot for x86-64-v2, then recreates the chroot from the result.
+
+It takes about 13 hours under Rosetta, and it is resumable. Check: `cat ../wignix-packages/masterdir-x86_64/.xbps_chroot_init` says `x86_64`.
+
+## 8. The patched xbps, where Rosetta runs it
+
+**A Rosetta bug:** after a successful `stat(2)`, a `stat` that fails with ENOENT still writes the previous result into the caller's buffer. xbps reads that as the size of a partial download and asks the server to resume beyond the end of the file: "Requested Range Not Satisfiable". No remote repository can be synced.
+
+**The fix:** WigNix's xbps (0.60.7_8 or later, `srcpkgs/xbps/patches/0002-stat-buffer-on-enoent.patch`) zeroes the buffer. Build it, then put it everywhere Rosetta runs xbps:
+
+```
+cd ~/wignix/x86_64/wignix-packages && ./xbps-src -A x86_64 pkg xbps
+R=~/wignix/x86_64/wignix-packages/hostdir/binpkgs/x86_64
+sudo x86 xbps-install -y --repository=$R -u xbps libxbps                      # the userland
+x86 env XBPS_ARCH=x86_64 xbps-install -y -r masterdir-x86_64 --repository=$R -u xbps libxbps
+```
+
+Do the same for every x86_64 root made from Void's own packages: the i586 tree's (step 10, which `mac/i586-first.sh` does for it).
+
+## 9. Keys (not in git)
+
+| file | what |
+|---|---|
+| `x86_64/wignix-mklive/keys/wignix-privkey.pem` and its `.plist` | the x86_64 repository key; the discs and installed machines trust it |
+| `x86_64/wignix-packages/hostdir/keys/module-signing.pem` | the key the three kernels sign their modules with |
+| `i586/wignix-mklive/keys/wignix-i586-privkey.pem` and its `.plist` | the i586 repository key |
+
+Copy them from the previous build machine, readable only by `dev` (`chmod 600`).
+- **Without `module-signing.pem`** the kernel builds stop.
+- **Without a repository key,** `publish-repo.sh` creates a new one, which installed machines do not trust.
+
+## 10. The i586 build root and the 32-bit chroot
+
+```
+cd ~/wignix/i586/wignix-packages && ./xbps-src -A x86_64 binary-bootstrap     # i586 cross-builds from x86_64
+cd ~/wignix/x86_64/wignix-packages && ./xbps-src -A i686 binary-bootstrap     # the 32-bit set
+```
+
+Both come from Void's repositories. The i686 one runs under qemu-user.
+
+Check that 32-bit code runs: in `./xbps-src -A i686 chroot`, `bash -c 'echo $((6*7))'` prints 42.
+
+## 11. Everything, in order
+
+```
+tmux new-session -d -s wignix "x86 bash -c '~/i586-first.sh && ~/build-chain.sh; exec bash'"
+```
+
+1. **`i586-first.sh`:** the i586 cross toolchain and glibc, then a fresh i586 build root, with the patched xbps put back.
+2. **`build-chain.sh`:**
+   1. x86_64 `build-all.sh`: the three kernels and their modules, the machine packages, `pkglist.txt`, the browsers;
+   2. the 32-bit set (`build-multilib-missing.sh`);
+   3. the i586 closure (`build-closure.sh`);
+   4. the discs: `build-iso.sh sandy`, `ivy` and `tiger`;
+   5. the i586 image (`mkimg.sh`).
+
+Every step only builds what is missing, so a rerun resumes. `~/wignix/chain.log` records when each step starts and ends; each step logs to its tree's `logs/`.
+
+These are expected and not failures:
+- "failed to fetch … i586-repodata: Not Found": Void has no i586 repository.
+- "Could not find package cross-…": the cross toolchain is then built.
+
+## 12. The media
+
+| file | for |
+|---|---|
+| `x86_64/wignix-mklive/iso/wignix-sandy-<date>.iso` | ThinkPad W520 |
+| `x86_64/wignix-mklive/iso/wignix-ivy-<date>.iso` | Mac Pro 6,1 |
+| `x86_64/wignix-mklive/iso/wignix-tiger-<date>.iso` | ThinkPad X1 Nano |
+| `i586/wignix-mklive/out/wignix-i586-<date>.img` | ThinkPad 770 |
+
+- **The three discs install from `ssh://repo@wignix.net/x86_64`.** Each carries its machine's own kernel, and the installer picks the machine package by DMI.
+- **The i586 image installs from `ssh://repo@wignix.net/i586`.**
+
+## 13. The server (once)
+
+`/srv/wignix/x86_64` and `/srv/wignix/i586` must exist, owned by `publish`. `wignix-website/server/setup.sh` creates them: on the server, as root, run `./setup.sh publisher.pub` with the public half of `dev`'s SSH key. That same key logs in as `publish` (the repositories) and as `root` (the web pages).
+
+## 14. Publish (inside `x86`, every tree committed)
+
+```
+cd ~/wignix/x86_64/wignix-mklive && ./publish-repo.sh     # ssh://repo@wignix.net/x86_64
+cd ~/wignix/i586/wignix-mklive && ./publish-repo.sh       # ssh://repo@wignix.net/i586
+cd ~/wignix/wignix-website && ./deploy.sh \
+    -s ~/wignix/x86_64/wignix-mklive/iso/wignix-sandy-<date>.iso \
+    -v ~/wignix/x86_64/wignix-mklive/iso/wignix-ivy-<date>.iso \
+    -t ~/wignix/x86_64/wignix-mklive/iso/wignix-tiger-<date>.iso \
+    -i ~/wignix/i586/wignix-mklive/out/wignix-i586-<date>.img
+```
+
+- **`publish-repo.sh`:** signs a staged copy of each repository with its corresponding source and uploads it. It refuses a tree with uncommitted changes.
+- **`deploy.sh`:** points the page's download links at the four files and uploads the page, the media and their checksums.
+
+## If something fails here (and not on a real x86_64 machine)
+
+| symptom | cause and fix |
+|---|---|
+| "Requested Range Not Satisfiable" | an x86_64 root has Void's unpatched xbps; step 8 |
+| "rosetta error: Unable to open /proc/self/exe" | the program ran without `/proc`; use `x86`, which mounts it |
+| "unshare: Operation not permitted" | you are in a chroot, not in `x86` |
+| xbps-create: "Can't translate pathname" | no UTF-8 locale; `x86` sets `LANG=C.UTF-8`; elsewhere export it |
+| nothing x86_64 runs after a reboot | `cat /proc/sys/fs/binfmt_misc/rosetta`; if missing, `sh /etc/rc.local`, and check UTM still has Rosetta enabled |
+| a configure check or a missing header in the bootstrap | a host tool or `-devel` package missing from step 5 |
+| a package fails only here | maybe Rosetta (JIT-heavy build steps: Java, LuaJIT, Node); build that one package on an x86_64 machine and copy the `.xbps` into `hostdir/binpkgs/x86_64` |

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs a command (default: a login shell) in the x86_64 Void userland in /x86,
+# through Rosetta for Linux. bwrap enters it with pivot_root, not chroot, so
+# user namespaces (xbps-src's builds) work inside. /home is shared.
+#   x86                 shell
+#   x86 <command>...    one command
+[ $# -gt 0 ] || set -- /bin/bash -l
+# Packaging needs a UTF-8 locale (file names such as Főtanúsítvány.crt).
+export LANG=${LANG:-C.UTF-8}
+exec bwrap --bind /x86 / --bind /home /home --dev /dev --proc /proc --tmpfs /tmp \
+	--ro-bind /etc/resolv.conf /etc/resolv.conf --ro-bind /etc/hosts /etc/hosts \
+	--unshare-pid --die-with-parent --chdir "$PWD" "$@"
