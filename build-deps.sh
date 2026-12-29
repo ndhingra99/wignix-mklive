@@ -18,7 +18,7 @@ cd "$P"
 # that, so give it an empty marked one that is never entered.
 M=$(mktemp -d); trap 'rm -rf "$M"' EXIT
 echo "$A" > "$M/.xbps_chroot_init"
-src() { [ -e "srcpkgs/$1" ] && basename "$(readlink -f "srcpkgs/$1")"; }
+src() { [ -e "srcpkgs/$1/template" ] && basename "$(readlink -f "srcpkgs/$1")"; }
 deps() {	# build and runtime dependencies of one source package
 	./xbps-src -m "$M" -A "$A" dbulk-dump "$1" 2>/dev/null |
 		awk '/^(hostmakedepends|makedepends|depends):/{f=1;next} /^[a-z_]+:/{f=0} f&&/^ /{print $1}' |
@@ -26,10 +26,11 @@ deps() {	# build and runtime dependencies of one source package
 }
 declare -A seen need
 queue=()
-add() { local s; s=$(src "$1") || return 0; [ -n "${seen[$s]:-}" ] && return 0; seen[$s]=1; queue+=("$s"); }
+missing=	# dependencies this tree has no template for: it cannot build them
+add() { local s; s=$(src "$1") || { case " $missing " in *" $1 "*) ;; *) missing+=" $1" ;; esac; return 0; }; [ -n "${seen[$s]:-}" ] && return 0; seen[$s]=1; queue+=("$s"); }
 # The published lists: pkglist.txt, and the machines' packages (machines/*.sh).
 top=$(grep -vE '^\s*(#|$)' "$W/pkglist.txt"
-	for m in "$W"/machines/*.sh; do [ -f "$m" ] && (. "$m"; echo $KERNEL $MACHINE_PKG $MODULES $PKGS); done)
+	for m in "$W"/machines/*.sh; do [ -f "$m" ] || continue; (. "$m"; echo $KERNEL $MACHINE_PKG $MODULES $PKGS); done)
 for p in base-chroot $top; do add "${p%-32bit}"; done
 while [ ${#queue[@]} -gt 0 ]; do
 	s=${queue[0]}; queue=("${queue[@]:1}")
@@ -46,3 +47,6 @@ done
 	printf '%s\n' "${!need[@]}" base-chroot | sort -u | grep -vxFf <(echo "$top" | tr ' ' '\n' | grep .)
 } > "$W/pkglist-build.txt"
 echo "$A: $(grep -vc '^#' "$W/pkglist-build.txt") packages beyond pkglist.txt, from ${#seen[@]} source packages"
+if [ -n "$missing" ]; then
+	echo "no template in this tree for:$missing" >&2; exit 1
+fi
