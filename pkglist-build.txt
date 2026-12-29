@@ -566,6 +566,7 @@ pcre-devel
 pcre2-devel
 perl
 perl-Authen-SASL
+perl-Class-Inspector
 perl-Convert-BinHex
 perl-Crypt-URandom
 perl-Digest-HMAC
