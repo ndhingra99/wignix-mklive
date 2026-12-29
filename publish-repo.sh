@@ -1,5 +1,6 @@
 #!/bin/bash
-# Publishes the i586 repository: stages the closure of pkglist.txt
+# Publishes the i586 repository: stages the closures of pkglist.txt and of
+# pkglist-build.txt (all an i586 machine needs to rebuild everything from it)
 # with its source, signs the staged copy, and rsyncs it to
 # the server, where the machines read it as ssh://repo@wignix.net/i586.
 # The build repository stays unsigned: signing it breaks later xbps-src
@@ -16,7 +17,8 @@ REPO=$VP/hostdir/binpkgs/i586
 STAGE=$W/repo-publish/$BRANCH
 KEY=$W/keys/wignix-i586-privkey.pem
 DEST=${WIGNIX_PUBLISH:-publish@wignix.net}:$BRANCH/
-SUBS=("" nonfree)
+# bootstrap/ holds base-chroot, the build root (part of pkglist-build.txt).
+SUBS=("" bootstrap nonfree)
 
 step() { echo "== $(date +%T) $*"; }
 
@@ -39,6 +41,13 @@ for sub in "${SUBS[@]}"; do
 done
 xbps-install -S -n -y -r "$root" "${R[@]}" "${PKGS[@]}" \
     | awk '{print $1}' > "$root/closure"
+# Everything an i586 machine needs to rebuild all of this from this repository
+# (pkglist-build.txt, from build-deps.sh), each package resolved on its own.
+step "resolving the build list"
+while read -r p; do
+    xbps-install -n -y -r "$root" "${R[@]}" "$p" 2>/dev/null | awk '{print $1}' >> "$root/closure" ||
+        echo "build list: cannot resolve $p" >&2
+done < <(grep -vE '^\s*(#|$)' "$W/pkglist-build.txt")
 sort -u -o "$root/closure" "$root/closure"
 [ -s "$root/closure" ]
 rm -rf "$STAGE"
