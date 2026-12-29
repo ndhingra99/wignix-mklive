@@ -21,17 +21,30 @@ root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
 XBPS_ARCH=x86_64 xbps-install -n -y -r "$root" --repository="$X/bootstrap" --repository="$X" base-chroot |
 	awk '{print $1}' > "$root/closure"
 [ -s "$root/closure" ] || { echo "base-chroot does not resolve in $X" >&2; exit 1; }
+# Each package comes with every other package built from the same source at
+# that version (zlib brings zlib-devel): xbps-src takes a source as built when
+# one of its packages is in the repository, so a missing sibling would never
+# be built.
+declare -A subs
+for d in srcpkgs/*; do
+	t=$(basename "$(readlink -f "$d")"); subs[$t]+=" ${d##*/}"
+done
 added=()
 while read -r pv; do
-	for sub in bootstrap .; do
-		for f in "$X/$sub/$pv.x86_64.xbps" "$X/$sub/$pv.noarch.xbps"; do
-			[ -f "$f" ] || continue
-			ln -f "$f" "$L/$sub/" 2>/dev/null || cp -p "$f" "$L/$sub/"
-			added+=("$L/$sub/${f##*/}")
-			continue 3
+	n=${pv%-*} v=${pv##*-}
+	s=$(basename "$(readlink -f "srcpkgs/$n")")
+	found=
+	for m in ${subs[$s]:-$n}; do
+		for sub in bootstrap .; do
+			for f in "$X/$sub/$m-$v.x86_64.xbps" "$X/$sub/$m-$v.noarch.xbps"; do
+				[ -f "$f" ] && [ ! -e "$L/$sub/${f##*/}" ] || continue
+				ln -f "$f" "$L/$sub/" 2>/dev/null || cp -p "$f" "$L/$sub/"
+				added+=("$L/$sub/${f##*/}")
+			done
+			[ -e "$L/$sub/$m-$v.x86_64.xbps" ] || [ -e "$L/$sub/$m-$v.noarch.xbps" ] && [ "$m" = "$n" ] && found=1
 		done
 	done
-	echo "not found in $X: $pv" >&2; exit 1
+	[ -n "$found" ] || { echo "not found in $X: $pv" >&2; exit 1; }
 done < "$root/closure"
 for sub in bootstrap .; do
 	set -- $(printf '%s\n' "${added[@]}" | grep "^$L/$sub/[^/]*$" || true)
