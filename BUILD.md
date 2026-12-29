@@ -41,6 +41,7 @@ mkdir -p logs
 ./build-multilib-missing.sh > logs/build-multilib.log 2>&1    # 32-bit set, then Steam
 ./build-iso.sh <machine>                                      # iso/wignix-<machine>-<date>.iso
 ./publish-repo.sh                                             # ssh://repo@wignix.net/x86_64
+./build-deps.sh                                               # after a list or dependency change: pkglist-build.txt
 ./kernel-update.sh <machine>                                  # a kernel update, boot-tested
 ```
 
@@ -56,9 +57,10 @@ What each step does:
   5. the browsers, last.
 
   It empties the chroot after every package, so each module package only finds its own kernel's headers. Packages already built are skipped. Failures go to `logs/build-all.failed`.
+- `build-deps.sh` writes `pkglist-build.txt`: every package a WigNix machine needs to rebuild everything this repository publishes (build and runtime dependencies, and theirs, natively evaluated, base-chroot included). `build-all.sh` builds it and `publish-repo.sh` publishes it, so the repository is self-sustaining. No binary comes from Void: the tree lists no remote repository, and a missing dependency is built from source.
 - `build-multilib-missing.sh` builds the 32-bit set Steam needs:
   1. Every `-32bit` package in the lists that does not install yet is traced to its source package and added to `multilib.txt`.
-  2. Those are built in a native i686 masterdir (`xbps-src -A i686 binary-bootstrap`), each also yielding its `<pkg>-32bit` package in `hostdir/binpkgs/x86_64/multilib`.
+  2. Those are built in a native i686 masterdir, made by `i686-bootstrap.sh` from an i686 base-chroot cross-built here (not Void's i686 repository), each also yielding its `<pkg>-32bit` package in `hostdir/binpkgs/x86_64/multilib`.
   3. Then it builds `after-multilib.txt` (Steam).
 
   `NO_NATIVE=1` skips step 3 while `build-all.sh` still runs.

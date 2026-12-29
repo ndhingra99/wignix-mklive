@@ -1,9 +1,10 @@
 #!/bin/bash
-# Publishes the WigNix x86_64 repository: stages the closures of pkglist.txt
-# and of each machine's packages (machines/*.sh) with their source, signs the
-# staged copy, and rsyncs it to the server, where every WigNix x86_64 machine
-# reads it as ssh://repo@wignix.net/x86_64. The build repository stays
-# unsigned: signing it breaks later xbps-src local installs.
+# Publishes the WigNix x86_64 repository: stages the closures of pkglist.txt,
+# of each machine's packages (machines/*.sh) and of pkglist-build.txt (all a
+# WigNix machine needs to rebuild everything from this repository) with their
+# source, signs the staged copy, and rsyncs it to the server, where every
+# WigNix x86_64 machine reads it as ssh://repo@wignix.net/x86_64. The build
+# repository stays unsigned: signing it breaks later xbps-src local installs.
 #
 #   ./publish-repo.sh
 #
@@ -18,7 +19,8 @@ REPO=$VP/hostdir/binpkgs/x86_64
 STAGE=$W/repo-publish/$BRANCH
 KEY=$W/keys/wignix-privkey.pem
 DEST=${WIGNIX_PUBLISH:-publish@wignix.net}:$BRANCH/
-SUBS=("" nonfree multilib multilib/nonfree)
+# bootstrap/ holds base-chroot, the build root (part of pkglist-build.txt).
+SUBS=("" bootstrap nonfree multilib multilib/nonfree)
 
 step() { echo "== $(date +%T) $*"; }
 
@@ -48,6 +50,14 @@ for m in "$W"/machines/*.sh; do
     xbps-install -n -y -r "$root" "${R[@]}" base-system "${PKGS[@]}" "${MP[@]}" \
         | awk '{print $1}' >> "$root/closure"
 done
+# Everything a WigNix machine needs to rebuild all of this from this repository
+# (pkglist-build.txt, from build-deps.sh). Some of it conflicts (alternatives,
+# kernels), so each package is resolved on its own.
+step "resolving the build list"
+while read -r p; do
+    xbps-install -n -y -r "$root" "${R[@]}" "$p" 2>/dev/null | awk '{print $1}' >> "$root/closure" ||
+        echo "build list: cannot resolve $p" >&2
+done < <(grep -vE '^\s*(#|$)' "$W/pkglist-build.txt")
 sort -u -o "$root/closure" "$root/closure"
 [ -s "$root/closure" ]
 rm -rf "$STAGE"

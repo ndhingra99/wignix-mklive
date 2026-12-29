@@ -2,7 +2,8 @@
 # Builds everything every WigNix x86_64 disc needs, in order, continuing past
 # failures: each machine's kernel and its out-of-tree modules (machines/*.sh),
 # the boot tooling mklive installs, the machine packages, pkglist.txt and each
-# machine's extra packages, the browsers last. All of it goes to one
+# machine's extra packages, pkglist-build.txt (everything a WigNix machine
+# needs to rebuild all of it: build-deps.sh), the browsers last. All of it goes to one
 # repository (hostdir/binpkgs/x86_64). A rerun only builds what is missing.
 # After every package the chroot is emptied: the kernels conflict, so each
 # module package must find only its own kernel's headers.
@@ -29,7 +30,7 @@ boot="wignix-installer dialog cryptsetup lvm2 mdadm dosfstools mtools syslinux g
  grub-i386-efi memtest86+ binutils xz device-mapper dhclient dracut-network openresolv
  jq zstd"
 browsers="librewolf helium"
-rest=$(echo $machines $extras | tr ' ' '\n'; clean "$W/pkglist.txt")
+rest=$(echo $machines $extras | tr ' ' '\n'; clean "$W/pkglist.txt"; clean "$W/pkglist-build.txt")
 rest=$(grep -vxE 'librewolf|helium|.*-32bit' <<<"$rest" | awk '!seen[$0]++')
 # Until the 32-bit set exists, leave out what needs it to build.
 compgen -G "hostdir/binpkgs/$label/multilib/glibc-32bit-[0-9]*.xbps" >/dev/null ||

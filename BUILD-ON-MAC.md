@@ -161,7 +161,7 @@ sudo x86 xbps-install -y --repository=$R -u xbps libxbps                      # 
 x86 env XBPS_ARCH=x86_64 xbps-install -y -r masterdir-x86_64 --repository=$R -u xbps libxbps
 ```
 
-Do the same for every x86_64 root made from Void's own packages: the i586 tree's (step 10, which `mac/i586-first.sh` does for it).
+Every other build root is made from WigNix's own packages (step 10), so it gets this xbps with base-chroot.
 
 ## 9. Keys (not in git)
 
@@ -178,11 +178,15 @@ Copy them from the previous build machine, readable only by `dev` (`chmod 600`).
 ## 10. The i586 build root and the 32-bit chroot
 
 ```
-cd ~/wignix/i586/wignix-packages && ./xbps-src -A x86_64 binary-bootstrap     # i586 cross-builds from x86_64
-cd ~/wignix/x86_64/wignix-packages && ./xbps-src -A i686 binary-bootstrap     # the 32-bit set
+~/wignix/i586/wignix-mklive/host-bootstrap.sh       # i586 cross-builds from an x86_64 root
+~/wignix/x86_64/wignix-mklive/i686-bootstrap.sh     # the 32-bit set (multilib) builds in an i686 root
 ```
 
-Both come from Void's repositories. The i686 one runs under qemu-user.
+Both come from WigNix's own packages, not Void's:
+- **`host-bootstrap.sh`** links `base-chroot` and everything it needs from the x86_64 tree's repository into the i586 tree's, and installs the root from there.
+- **`i686-bootstrap.sh`** cross-builds `base-chroot` for i686 from x86_64, with a cross toolchain also built here, and installs the root from that.
+
+The i686 root runs under qemu-user. Neither script runs again once its root exists; `mac/i586-first.sh` and the multilib scripts call them.
 
 Check that 32-bit code runs: in `./xbps-src -A i686 chroot`, `bash -c 'echo $((6*7))'` prints 42.
 
@@ -192,19 +196,38 @@ Check that 32-bit code runs: in `./xbps-src -A i686 chroot`, `bash -c 'echo $((6
 tmux new-session -d -s wignix "x86 bash -c '~/i586-first.sh && ~/build-chain.sh; exec bash'"
 ```
 
-1. **`i586-first.sh`:** the i586 cross toolchain and glibc, then a fresh i586 build root, with the patched xbps put back.
+1. **`i586-first.sh`:** the i586 cross toolchain and glibc, then a fresh i586 build root (`host-bootstrap.sh --fresh`).
 2. **`build-chain.sh`:**
-   1. x86_64 `build-all.sh`: the three kernels and their modules, the machine packages, `pkglist.txt`, the browsers;
+   1. x86_64 `build-all.sh`: the three kernels and their modules, the machine packages, `pkglist.txt`, `pkglist-build.txt`, the browsers;
    2. the 32-bit set (`build-multilib-missing.sh`);
-   3. the i586 closure (`build-closure.sh`);
+   3. the i586 closure (`build-closure.sh`), `pkglist.txt` and `pkglist-build.txt`;
    4. the discs: `build-iso.sh sandy`, `ivy` and `tiger`;
    5. the i586 image (`mkimg.sh`).
 
 Every step only builds what is missing, so a rerun resumes. `~/wignix/chain.log` records when each step starts and ends; each step logs to its tree's `logs/`.
 
 These are expected and not failures:
-- "failed to fetch … i586-repodata: Not Found": Void has no i586 repository.
 - "Could not find package cross-…": the cross toolchain is then built.
+- "… not found … building from source": a dependency missing from the local repository is built from this tree's sources (there is no remote repository to fetch it from).
+
+## Self-sustaining, and nothing from Void
+
+Each repository is published with everything a WigNix machine needs to rebuild all of it:
+
+- **What gets published:** `pkglist.txt` (and, for x86_64, each machine's packages), plus `pkglist-build.txt`. The latter is every build and runtime dependency of all of that, and theirs, as a native build evaluates them, including `base-chroot`.
+- **The sources:** in each repository's `source/` folder.
+- **Keeping the list current:** `build-deps.sh` in each tree's `wignix-mklive` writes `pkglist-build.txt`. Run it again after changing a package list or a template's dependencies, and commit the result.
+
+A machine installed from a WigNix repository can then build any of its packages: `xbps-src bootstrap` with its own compiler, then any package. For an i586 machine that is technically complete; it would be far too slow in practice for the big toolchains.
+
+No binary package comes from Void:
+- `etc/xbps.d/repos-remote*.conf` lists no repository in either tree;
+- `host-bootstrap.sh` and `i686-bootstrap.sh` make the other roots from WigNix packages;
+- a dependency missing locally is built from source.
+
+What is still upstream:
+1. **The very first compiler.** The x86_64 bootstrap (step 7) is built by the userland in `/x86`, which is Void's (step 4); everything after that is built by WigNix's own toolchain. To close that loop too, once a build is done, make a new userland the same way from WigNix's repository: steps 4 and 5 with `-R /home/dev/wignix/x86_64/wignix-packages/hostdir/binpkgs/x86_64` (and its `bootstrap/` and `nonfree/`) in place of Void's URL, into a new directory, then swap it for `/x86`.
+2. **Source tarballs.** These come from each project's own site; Void's source mirror (`XBPS_DISTFILES_FALLBACK` in `etc/conf`) is only the fallback when a site has dropped a file. WigNix publishes every source it builds with in each repository's `source/`.
 
 ## 12. The media
 

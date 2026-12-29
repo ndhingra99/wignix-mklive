@@ -15,7 +15,7 @@ jobs=${JOBS:-$((n > 1 ? n - 1 : 1))}
 failed=$W/logs/build-multilib.failed
 : > "$failed"
 cd "$W/../wignix-packages" || exit 1
-[ -d masterdir-i686 ] || ./xbps-src -A i686 binary-bootstrap || exit 1
+"$W/i686-bootstrap.sh" || exit 1
 for p in $(grep -vE '^\s*(#|$)' "$W/multilib.txt"); do
 	echo "=== multilib: $p $(date +%H:%M:%S)"
 	if ! nice -n 10 ./xbps-src -A i686 -j "$jobs" pkg "$p"; then
