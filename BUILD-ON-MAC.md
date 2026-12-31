@@ -29,7 +29,9 @@ Each build VM is set up by the same scripts and run by the same `wignix` command
 | `x86_64` | the x86_64 tree: kernels, packages, the 32-bit set, the three discs | the Mac Studio |
 | `i586` | the i586 tree and the ThinkPad 770 image | the Mac mini |
 
-One VM publishes (`PUBLISH=yes`): it holds the repository keys and the website, and the i586 VM sends it its results. The role lives in `/etc/wignix-vm.conf` (`mac/wignix-vm.conf` explains it).
+**Each VM stands alone.** It builds everything its role needs from the GitHub repositories, build roots included, and depends on no other machine. An i586 VM without an x86_64 tree builds its x86_64 build root's packages itself, from source, once (`host-bootstrap.sh`, a few hours).
+
+A VM with `PUBLISH=yes` publishes its trees' repositories with their keys; the one with the x86_64 tree also publishes the website. The role lives in `/etc/wignix-vm.conf` (`mac/wignix-vm.conf` explains it).
 
 **Standard sizes** (UTM: Virtualize → Linux → Use Apple Virtualization → Enable Rosetta):
 
@@ -40,7 +42,7 @@ One VM publishes (`PUBLISH=yes`): it holds the repository keys and the website, 
 
 - **CPUs:** one per performance core. More than the chip's physical cores makes VMs slower.
 - **Memory:** leave macOS about 5 GB.
-- **Network:** UTM's default (Shared) works: the VMs reach each other through their Macs (`PEER_JUMP`). Bridged gives each VM its own address on the network instead.
+- **Network:** UTM's default (Shared) is enough. The VMs never need to reach each other.
 
 **Scripted setup of a new VM:**
 
@@ -51,18 +53,16 @@ One VM publishes (`PUBLISH=yes`): it holds the repository keys and the website, 
    AUTHORIZED_KEY="ssh-ed25519 AAAA… you@host" sh install-vm.sh mini-build
    ```
    root and dev get the password `wignix`. Remove the ISO in UTM, then reboot.
-3. **Set up** (as root, on the installed VM). This clones `wignix-mklive` and runs the setup for the role (here the Mac mini as the i586 VM, with the Mac Studio's VM as its peer):
+3. **Set up** (as root, on the installed VM). This clones `wignix-mklive` and runs the setup for the role (here the Mac mini as the i586 VM, publishing its repository):
    ```
    su dev -c 'git clone -b x86_64 https://github.com/ndhingra99/wignix-mklive.git ~/wignix/x86_64/wignix-mklive'
-   sh /home/dev/wignix/x86_64/wignix-mklive/mac/setup-vm.sh i586 no dev@192.168.64.4 user@192.168.111.4
+   sh /home/dev/wignix/x86_64/wignix-mklive/mac/setup-vm.sh i586 yes
    ```
    It does steps 3 to 6 below: swap, Rosetta and qemu-user, `/x86` with its host tools, the `x86` and `wignix` commands, and the trees for the role. It is safe to rerun. `setup-vm.sh --check` lists what is missing and changes nothing.
 4. **Keys** (as dev):
-   - The SSH key that GitHub and the peer accept, in `~/.ssh`.
-   - On an `x86_64` or `all` VM, the module-signing key; on the publishing VM, the repository keys (step 9).
-5. **Run** (as dev):
-   - On an i586 VM, first `wignix fetch-base`. It copies the 85 x86_64 packages its build root is made from, from the peer.
-   - Then `wignix start`.
+   - The SSH key that GitHub accepts, in `~/.ssh`, for pushing.
+   - On an `x86_64` or `all` VM, the module-signing key; on a publishing VM, its trees' repository keys (step 9).
+5. **Run** (as dev): `wignix start`.
 
 **Operation, the same on every VM** (as dev):
 
@@ -73,8 +73,6 @@ One VM publishes (`PUBLISH=yes`): it holds the repository keys and the website, 
 | `wignix stop` | stops it. Every step resumes where it stopped. |
 | `wignix attach` | watch it (detach: ctrl-b d) |
 | `wignix pull` | updates every tree from GitHub (stop first) |
-| `wignix fetch-base` | i586 VM: the x86_64 packages for its build root, from the peer |
-| `wignix send` | i586 VM: its packages, sources and image to the peer, which publishes them |
 
 The numbered steps below are what the scripts do, by hand.
 

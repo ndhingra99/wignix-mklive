@@ -5,16 +5,11 @@
 #   wignix stop         stop it (every step resumes where it stopped)
 #   wignix attach       watch it (detach: ctrl-b d)
 #   wignix pull         update every tree from GitHub (stop first if building)
-#   wignix fetch-base   ROLE=i586: the x86_64 packages its build root is made
-#                       from, from PEER's x86_64 tree
-#   wignix send         ROLE=i586: the i586 packages and image to PEER, which
-#                       publishes them
+# Each VM builds everything its role needs by itself: no other machine.
 set -eu
 . /etc/wignix-vm.conf
 W=$HOME/wignix X=$HOME/wignix/x86_64/wignix-mklive I=$HOME/wignix/i586/wignix-mklive
 S=wignix
-peer() { ssh ${PEER_JUMP:+-J "$PEER_JUMP"} -o BatchMode=yes "$PEER" "$@"; }
-rs() { rsync -a ${PEER_JUMP:+-e "ssh -J $PEER_JUMP"} "$@"; }
 running() { tmux has-session -t $S 2>/dev/null; }
 has() { case $ROLE in all|"$1") return 0 ;; esac; return 1; }
 
@@ -61,25 +56,5 @@ pull)
 		x86 git -C "$d" pull -q --ff-only && echo "${d#$W/}: $(x86 git -C "$d" log --oneline -1 | cut -c1-60)"
 	done
 	;;
-fetch-base)
-	[ "$ROLE" = i586 ] && [ -n "$PEER" ] || { echo "for ROLE=i586 with PEER set" >&2; exit 1; }
-	L=$HOME/.cache/base-files.txt
-	peer 'x86 bash wignix/x86_64/wignix-mklive/mac/base-list.sh' > $L
-	n=$(wc -l < $L); [ "$n" -gt 0 ] || { echo "nothing from $PEER" >&2; exit 1; }
-	D=$W/x86_64/wignix-packages/hostdir/binpkgs/x86_64
-	mkdir -p $D/bootstrap
-	rs --files-from=$L "$PEER:wignix/x86_64/wignix-packages/hostdir/binpkgs/x86_64/" $D/
-	(cd $D && set -- $(grep -v / $L); [ $# -eq 0 ] || x86 env XBPS_TARGET_ARCH=x86_64 xbps-rindex -a "$@" >/dev/null)
-	(cd $D && set -- $(grep ^bootstrap/ $L); [ $# -eq 0 ] || x86 env XBPS_TARGET_ARCH=x86_64 xbps-rindex -a "$@" >/dev/null)
-	echo "$n x86_64 packages from $PEER in $D"
-	;;
-send)
-	[ "$ROLE" = i586 ] && [ -n "$PEER" ] || { echo "for ROLE=i586 with PEER set" >&2; exit 1; }
-	peer 'mkdir -p wignix/i586/wignix-packages/hostdir wignix/i586/wignix-mklive/out'
-	rs --delete $W/i586/wignix-packages/hostdir/binpkgs/ "$PEER:wignix/i586/wignix-packages/hostdir/binpkgs/"
-	rs --delete $W/i586/wignix-packages/hostdir/sources/ "$PEER:wignix/i586/wignix-packages/hostdir/sources/"
-	rs $I/out/ "$PEER:wignix/i586/wignix-mklive/out/"
-	echo "sent the i586 packages, sources and image to $PEER"
-	;;
-*) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+*) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

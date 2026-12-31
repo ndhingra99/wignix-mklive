@@ -4,7 +4,7 @@
 # tools, the x86 and wignix commands, and the trees for the VM's role. Every
 # step checks first, so a rerun only does what is missing. BUILD-ON-MAC.md,
 # steps 3 to 6, describes each step.
-#   setup-vm.sh <role> [publish] [peer] [peer-jump]
+#   setup-vm.sh <role> [publish]
 #            role: all | x86_64 | i586; publish: yes | no (default no)
 #            (writes /etc/wignix-vm.conf; later runs may omit them)
 #   setup-vm.sh --check      report what is missing, change nothing
@@ -25,8 +25,6 @@ elif [ $# -gt 0 ]; then
 NAME=$(cat /etc/hostname)
 ROLE=$1
 PUBLISH=${2:-no}
-PEER=${3:-}
-PEER_JUMP=${4:-}
 E
 fi
 [ -f $C ] || { echo "no $C: give the role (setup-vm.sh <role>)" >&2; exit 1; }
@@ -102,13 +100,10 @@ trees() {
 		set -- $l; b=$1; shift
 		for r in "$@"; do echo "$b $r"; done
 	done
-	# Every VM has this mac/ directory (x86_64 wignix-mklive); the one that
-	# publishes has both trees' publishing scripts and the website.
+	# Every VM has this mac/ directory (x86_64 wignix-mklive); a publishing
+	# VM with the x86_64 tree has the website.
 	case $ROLE in i586) echo "x86_64 mklive" ;; esac
-	if [ "$PUBLISH" = yes ]; then
-		echo "x86_64 website"
-		case $ROLE in x86_64) echo "i586 packages"; echo "i586 mklive" ;; esac
-	fi
+	case $PUBLISH/$ROLE in yes/all|yes/x86_64) echo "x86_64 website" ;; esac
 	:
 }
 clone() {
@@ -130,9 +125,12 @@ if [ -n "$CHECK" ]; then
 	case $ROLE in all|x86_64)
 		[ -f $k/x86_64/wignix-packages/hostdir/keys/module-signing.pem ] ||
 			echo "note  no kernel module-signing key (step 9): the kernels will not build" ;; esac
-	[ "$PUBLISH" = yes ] && { [ -f $k/x86_64/wignix-mklive/keys/wignix-privkey.pem ] ||
-		echo "note  no repository key (step 9): publishing would make a new one" ; }
-	case $ROLE in i586) [ -n "$PEER" ] || echo "note  ROLE=i586 needs PEER (the x86_64 tree's VM)" ;; esac
+	if [ "$PUBLISH" = yes ]; then
+		case $ROLE in all|x86_64) [ -f $k/x86_64/wignix-mklive/keys/wignix-privkey.pem ] ||
+			echo "note  no x86_64 repository key (step 9): publishing would make a new one" ;; esac
+		case $ROLE in all|i586) [ -f $k/i586/wignix-mklive/keys/wignix-i586-privkey.pem ] ||
+			echo "note  no i586 repository key (step 9): publishing would make a new one" ;; esac
+	fi
 	echo "$missing missing"
 	exit $((missing > 0))
 fi
