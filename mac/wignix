@@ -37,7 +37,7 @@ status)
 		echo "i586 logs from Void's binary repositories: $(cat $I/logs/pkgs/*.log | grep -cE 'voidlinux.org/current|found \(https://')"
 	# what the compilers are working on now (a big package hides behind the
 	# dependency that started it in the logs)
-	b=$(ps -eo args --sort=-pcpu | grep -o '/builddir/[^/ ]*' | head -1)
+	b=$(ps -eo args --sort=-pcpu | grep -o '/builddir/[A-Za-z0-9][^/ =]*' | head -1)
 	[ -n "$b" ] && echo "compiling now: ${b#/builddir/}"
 	for r in x86_64 i586; do
 		d=$W/$r/wignix-packages/hostdir/binpkgs
