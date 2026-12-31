@@ -83,9 +83,12 @@ step "x86_64 userland /x86 with the host tools" \
 cmds() {
 	install -m755 "$M/x86" /usr/local/bin/x86
 	install -m755 "$M/wignix" /usr/local/bin/wignix
+	# where x86 shows the VM's role inside the userland (bwrap binds onto it)
+	touch /x86/etc/wignix-vm.conf
 }
-step "x86 and wignix commands" "cmp -s '$M/x86' /usr/local/bin/x86 && cmp -s '$M/wignix' /usr/local/bin/wignix" cmds
+step "x86 and wignix commands" "cmp -s '$M/x86' /usr/local/bin/x86 && cmp -s '$M/wignix' /usr/local/bin/wignix && [ -e /x86/etc/wignix-vm.conf ]" cmds
 step "x86 runs x86_64 code" '[ "$(x86 uname -m)" = x86_64 ]' false
+step "the role is seen inside the userland" "su dev -c 'x86 cat /etc/wignix-vm.conf' | grep -qx ROLE=$ROLE" false
 
 # The trees, cloned read-only over https (push goes over ssh, with a key
 # GitHub accepts in ~dev/.ssh).
