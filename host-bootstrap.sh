@@ -18,8 +18,9 @@ X=${X86_64_REPO:-$W/../../x86_64/wignix-packages/hostdir/binpkgs/x86_64}
 cd "$W/../wignix-packages"
 if [ "${1:-}" != --fresh ] && [ -s masterdir-x86_64/.xbps_chroot_init ]; then exit 0; fi
 L=$PWD/hostdir/binpkgs			# this tree's local repository
-have_base() {
-	XBPS_ARCH=x86_64 xbps-query -i --repository="$L/bootstrap" --repository="$L" base-chroot >/dev/null 2>&1
+have_base() {	# xbps-src builds into binpkgs/<branch> (i586); links go to binpkgs
+	XBPS_ARCH=x86_64 xbps-query -i --repository="$L/i586/bootstrap" --repository="$L/i586" \
+		--repository="$L/bootstrap" --repository="$L" base-chroot >/dev/null 2>&1
 }
 link_from_x86_64_tree() {
 	mkdir -p "$L/bootstrap"
