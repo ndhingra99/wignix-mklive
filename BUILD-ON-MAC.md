@@ -17,15 +17,66 @@ It is how the WigNix build machine (a Mac Studio, M1 Max) is set up. Nothing in 
 - **32-bit x86 code:** Rosetta does not run it, so the VM's own `qemu-user` does (emulated, so slower). That covers the i586 tree's build steps and the x86_64 tree's i686 chroot, which builds the 32-bit set for Steam.
 - **The `x86` command** enters the userland. It uses `bwrap` (pivot_root) rather than chroot, because the kernel refuses new user namespaces inside a chroot, and xbps-src builds in user namespaces.
 
-The helper files are in `mac/` beside this file: `x86`, `rc.local`, `build-chain.sh` and `i586-first.sh`.
+The helper files are in `mac/` beside this file.
 
-Sizes:
+## Every build VM the same way
 
-| | minimum | what WigNix uses |
+Each build VM is set up by the same scripts and run by the same `wignix` command; only its **role** differs:
+
+| role | builds | VM |
 |---|---|---|
-| CPU | — | 8 virtual CPUs (one per performance core; more than the chip's physical cores makes VMs slower) |
-| Memory | — | 24 GB plus an 8 GB swap file |
-| Disk | — | 300 GB (a full build of every tree peaks around 200 GB) |
+| `all` | every tree | the Mac Studio, until the work is split |
+| `x86_64` | the x86_64 tree: kernels, packages, the 32-bit set, the three discs | the Mac Studio |
+| `i586` | the i586 tree and the ThinkPad 770 image | the Mac mini |
+
+One VM publishes (`PUBLISH=yes`): it holds the repository keys and the website, and the i586 VM sends it its results. The role lives in `/etc/wignix-vm.conf` (`mac/wignix-vm.conf` explains it).
+
+**Standard sizes** (UTM: Virtualize → Linux → Use Apple Virtualization → Enable Rosetta):
+
+| Mac | virtual CPUs | memory | disk | swap |
+|---|---|---|---|---|
+| Mac Studio, M1 Max, 32 GB | 8 | 24 GB | 300 GB | 8 GB |
+| Mac mini, M2 Pro, 16 GB | the performance cores (6 or 8) | 11 GB | 200 GB | 8 GB |
+
+- **CPUs:** one per performance core. More than the chip's physical cores makes VMs slower.
+- **Memory:** leave macOS about 5 GB.
+- **Network:** UTM's default (Shared) works: the VMs reach each other through their Macs (`PEER_JUMP`). Bridged gives each VM its own address on the network instead.
+
+**Scripted setup of a new VM:**
+
+1. **The VM:** create it in UTM with the sizes above and boot Void's aarch64 glibc live ISO.
+2. **Install** (live system, as root, password `voidlinux`). This wipes the disk:
+   ```
+   xbps-fetch https://raw.githubusercontent.com/ndhingra99/wignix-mklive/x86_64/mac/install-vm.sh
+   AUTHORIZED_KEY="ssh-ed25519 AAAA… you@host" sh install-vm.sh mini-build
+   ```
+   root and dev get the password `wignix`. Remove the ISO in UTM, then reboot.
+3. **Set up** (as root, on the installed VM). This clones `wignix-mklive` and runs the setup for the role (here the Mac mini as the i586 VM, with the Mac Studio's VM as its peer):
+   ```
+   su dev -c 'git clone -b x86_64 https://github.com/ndhingra99/wignix-mklive.git ~/wignix/x86_64/wignix-mklive'
+   sh /home/dev/wignix/x86_64/wignix-mklive/mac/setup-vm.sh i586 no dev@192.168.64.4 user@192.168.111.4
+   ```
+   It does steps 3 to 6 below: swap, Rosetta and qemu-user, `/x86` with its host tools, the `x86` and `wignix` commands, and the trees for the role. It is safe to rerun. `setup-vm.sh --check` lists what is missing and changes nothing.
+4. **Keys** (as dev):
+   - The SSH key that GitHub and the peer accept, in `~/.ssh`.
+   - On an `x86_64` or `all` VM, the module-signing key; on the publishing VM, the repository keys (step 9).
+5. **Run** (as dev):
+   - On an i586 VM, first `wignix fetch-base`. It copies the 85 x86_64 packages its build root is made from, from the peer.
+   - Then `wignix start`.
+
+**Operation, the same on every VM** (as dev):
+
+| command | does |
+|---|---|
+| `wignix status` | what is building, failures, package counts, disk, memory; any download from Void's binary repositories shows as a count |
+| `wignix start` | the build chain for the role, in tmux session `wignix`; it runs a copy of `mac/build-chain.sh`, so a pull can never change a running script |
+| `wignix stop` | stops it. Every step resumes where it stopped. |
+| `wignix attach` | watch it (detach: ctrl-b d) |
+| `wignix pull` | updates every tree from GitHub (stop first) |
+| `wignix fetch-base` | i586 VM: the x86_64 packages for its build root, from the peer |
+| `wignix send` | i586 VM: its packages, sources and image to the peer, which publishes them |
+
+The numbered steps below are what the scripts do, by hand.
 
 ## 1. The VM
 
@@ -131,7 +182,6 @@ cd ~/wignix/i586
 for r in packages mklive kernel dmenu dwm st slstatus sylpheed remote-desktop utilities; do
     git clone -b i586 git@github.com:ndhingra99/wignix-$r.git; done
 cd ~/wignix && git clone -b x86_64 git@github.com:ndhingra99/wignix-website.git
-cp ~/wignix/x86_64/wignix-mklive/mac/build-chain.sh ~/wignix/x86_64/wignix-mklive/mac/i586-first.sh ~/
 ```
 
 Only `wignix-packages` and `wignix-mklive` are needed to build each tree. The others are the sources some packages are made from (`--depth 1` is enough for `wignix-kernel`).
@@ -193,11 +243,13 @@ Check that 32-bit code runs: in `./xbps-src -A i686 chroot`, `bash -c 'echo $((6
 ## 11. Everything, in order
 
 ```
-tmux new-session -d -s wignix "x86 bash -c '~/i586-first.sh && ~/build-chain.sh; exec bash'"
+wignix start
 ```
 
+`mac/build-chain.sh` runs the steps of the VM's role; with role `all`:
+
 1. **`i586-first.sh`:** the i586 cross toolchain and glibc, then a fresh i586 build root (`host-bootstrap.sh --fresh`).
-2. **`build-chain.sh`:**
+2. **The rest:**
    1. x86_64 `build-all.sh`: the three kernels and their modules, the machine packages, `pkglist.txt`, `pkglist-build.txt`, the browsers;
    2. the 32-bit set (`build-multilib-missing.sh`);
    3. the i586 closure (`build-closure.sh`), `pkglist.txt` and `pkglist-build.txt`;
