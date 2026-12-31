@@ -9,7 +9,8 @@
 #   bootstrap-chroot.sh): base-chroot and everything it needs are linked from
 #   its repository, then the root is installed;
 # - neither: base-chroot is built from source here with this machine's own
-#   compiler (xbps-src bootstrap, as the x86_64 tree starts), once; hours.
+#   compiler (xbps-src bootstrap, as the x86_64 tree starts), then gcc is
+#   rebuilt inside the new root with all its languages; once, hours.
 #   ./host-bootstrap.sh            make the root if there is none
 #   ./host-bootstrap.sh --fresh    recreate it (build-closure.sh, after glibc)
 set -eu
@@ -66,6 +67,11 @@ if ! have_base; then
 		echo "no base-chroot here and no x86_64 tree at $X: building it from source"
 		[ -d masterdir-x86_64 ] && ./xbps-src -A x86_64 zap
 		./xbps-src -A x86_64 bootstrap
+		# The bootstrap's gcc has only C, C++ and Ada; the cross toolchain
+		# needs gcc's Fortran, Objective-C, Go and D compilers too, which
+		# build only inside a root. Rebuild it there (as the x86_64 tree's
+		# rebuild-chroot.sh does), with gcc11-gdc for D; hours.
+		./xbps-src -A x86_64 -f pkg gcc
 		cat masterdir-x86_64/.xbps_chroot_init
 		exit 0
 	fi
