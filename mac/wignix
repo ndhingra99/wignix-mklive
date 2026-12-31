@@ -19,7 +19,11 @@ status)
 	[ -f $W/chain.log ] && tail -3 $W/chain.log | sed 's/^/  /'
 	logs=
 	has x86_64 && logs="$X/logs/build-all.log $X/logs/build-multilib.log"
-	has i586 && logs="$logs $I/logs/pkgs/glibc.log $I/logs/build-closure.log"
+	# i586: the toolchain step, and the closure entry being built (its own log)
+	if has i586; then
+		e=$(ls -t $I/logs/pkgs/*.log 2>/dev/null | grep -v /glibc.log | head -1)
+		logs="$logs ${e:-$I/logs/pkgs/glibc.log}"
+	fi
 	for f in $logs; do
 		[ -f "$f" ] || continue
 		echo "${f#$W/} (written $(date -u -r "$f" '+%F %T')):"
@@ -27,7 +31,14 @@ status)
 		echo "  built $(grep -c '^=> .*: building' "$f"), from Void's binary repositories: $(grep -cE 'voidlinux.org/current|found \(https://' "$f")"
 	done
 	has x86_64 && [ -s $X/logs/build-all.failed ] && echo "x86_64 failures: $(tr '\n' ' ' < $X/logs/build-all.failed)"
-	has i586 && [ -s $I/logs/closure-summary.txt ] && echo "i586: $(tail -1 $I/logs/closure-summary.txt)"
+	has i586 && [ -s $I/logs/closure-summary.txt ] &&
+		echo "i586 closure: $(grep -c '^PASS' $I/logs/closure-summary.txt) passed, failed: $(awk '/^FAIL/{printf "%s ", $2}' $I/logs/closure-summary.txt)"
+	has i586 && [ -d $I/logs/pkgs ] &&
+		echo "i586 logs from Void's binary repositories: $(cat $I/logs/pkgs/*.log | grep -cE 'voidlinux.org/current|found \(https://')"
+	# what the compilers are working on now (a big package hides behind the
+	# dependency that started it in the logs)
+	b=$(ps -eo args --sort=-pcpu | grep -o '/builddir/[^/ ]*' | head -1)
+	[ -n "$b" ] && echo "compiling now: ${b#/builddir/}"
 	for r in x86_64 i586; do
 		d=$W/$r/wignix-packages/hostdir/binpkgs
 		[ -d $d ] && echo "$r packages: $(find $d -name '*.xbps' | wc -l)"
