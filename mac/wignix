@@ -56,5 +56,5 @@ pull)
 		x86 git -C "$d" pull -q --ff-only && echo "${d#$W/}: $(x86 git -C "$d" log --oneline -1 | cut -c1-60)"
 	done
 	;;
-*) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+*) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
