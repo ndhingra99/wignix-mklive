@@ -591,6 +591,7 @@ libatasmart-devel
 libatomic_ops-devel
 libaudit-devel
 libavcodec6
+libavif
 libavif-devel
 libayatana-appindicator-devel
 libayatana-indicator-devel
@@ -717,6 +718,7 @@ libixion-devel
 libjpeg-turbo
 libjpeg-turbo-devel
 libjpeg-turbo-tools
+libjxl
 libjxl-devel
 libkcddb6-devel
 libkmod-devel
@@ -943,7 +945,6 @@ lpsolve-devel
 lua51
 lua51-devel
 lua51-lgi
-lua51-lpeg
 lua52
 lua52-BitOp
 lua52-devel
@@ -1295,6 +1296,7 @@ python3-wheel
 python3-xcffib
 python3-xdg
 python3-yaml
+python3.11
 qca-qt6-devel
 qrencode-devel
 qt5-declarative-devel
@@ -1436,6 +1438,7 @@ tpm2-tss-devel
 traceroute
 tree-sitter-c
 tree-sitter-devel
+tree-sitter-diff
 tree-sitter-lua
 tree-sitter-markdown
 tree-sitter-query
