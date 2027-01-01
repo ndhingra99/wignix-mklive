@@ -217,6 +217,7 @@ yt-dlp
 zeromq-devel
 zimg
 zip
+7zip
 zramen
 wignix-installer
 xfsprogs
