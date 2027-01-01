@@ -73,6 +73,7 @@ hunspell-en_GB-all
 enchant2-hunspell
 hunspell-en
 inetutils
+lftp
 inotify-tools
 intel-ucode
 iotop
