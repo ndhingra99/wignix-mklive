@@ -362,6 +362,7 @@ libical-devel
 libiconv-devel
 libiconv-utils
 libid3tag-devel
+libidn-devel
 libidn2-devel
 libimobiledevice-devel
 libinput-devel

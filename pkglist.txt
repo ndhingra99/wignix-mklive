@@ -45,6 +45,7 @@ freetype-devel
 openssh
 rsync
 inetutils-ftp
+lftp
 sshfs
 wireguard-tools
 wpa_supplicant
